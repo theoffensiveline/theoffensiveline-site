@@ -148,6 +148,46 @@ service cloud.firestore {
           allow delete: if request.auth != null
             && resource.data.authorUid == request.auth.uid;
         }
+
+        // -----------------------------------------------------------------
+        // /newsletters/{newsletterId}/issues/{issueId}/reactions/{reactionId}
+        // Per-user emoji reactions on a section or submission. Doc ID is
+        // "{sectionId}_{uid}". Publicly readable; signed-in users can only
+        // create, update, or delete their own reaction document.
+        // Emoji keys are open strings (bounded list size) so custom emojis
+        // can be added later without changing rules.
+        // -----------------------------------------------------------------
+        match /reactions/{reactionId} {
+          allow read: if true;
+          allow create: if request.auth != null
+            && request.resource.data.keys().hasOnly(
+                 ['sectionId', 'uid', 'userName', 'emojis', 'updatedAt'])
+            && request.resource.data.sectionId is string
+            && request.resource.data.sectionId.size() > 0
+            && request.resource.data.sectionId.size() <= 128
+            && request.resource.data.uid == request.auth.uid
+            && reactionId == request.resource.data.sectionId + '_' + request.auth.uid
+            && request.resource.data.userName is string
+            && request.resource.data.userName.size() <= 100
+            && request.resource.data.emojis is list
+            && request.resource.data.emojis.size() > 0
+            && request.resource.data.emojis.size() <= 20
+            && request.resource.data.updatedAt is timestamp;
+          allow update: if request.auth != null
+            && resource.data.uid == request.auth.uid
+            && request.resource.data.keys().hasOnly(
+                 ['sectionId', 'uid', 'userName', 'emojis', 'updatedAt'])
+            && request.resource.data.sectionId == resource.data.sectionId
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.userName is string
+            && request.resource.data.userName.size() <= 100
+            && request.resource.data.emojis is list
+            && request.resource.data.emojis.size() > 0
+            && request.resource.data.emojis.size() <= 20
+            && request.resource.data.updatedAt is timestamp;
+          allow delete: if request.auth != null
+            && resource.data.uid == request.auth.uid;
+        }
       }
     }
 

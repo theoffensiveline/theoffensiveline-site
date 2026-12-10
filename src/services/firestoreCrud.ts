@@ -40,8 +40,10 @@ import type {
   IssueDoc,
   IssueSection,
   SubmissionDoc,
+  ReactionDoc,
 } from "../types/firestore";
 import { getSeedFeatures } from "../components/constants/LeagueConstants";
+import { reactionDocId } from "../utils/reactionUtils";
 
 /**
  * Backfill `features` on league docs created before issue #94.
@@ -477,5 +479,90 @@ export async function deleteSubmission(
 ): Promise<void> {
   await deleteDoc(
     doc(db, "newsletters", newsletterId, "issues", issueId, "submissions", submissionId)
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Reactions — /newsletters/{newsletterId}/issues/{issueId}/reactions/{id}
+// Per-user reaction documents keyed "{sectionId}_{uid}". Publicly readable;
+// signed-in users create/update/delete only their own document.
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch all reaction documents for an issue in a single query.
+ * @param newsletterId - Parent newsletter document ID
+ * @param issueId - Issue document ID (weekly or ad-hoc form)
+ * @returns Array of per-user reaction documents for the issue.
+ */
+export async function getIssueReactions(
+  newsletterId: string,
+  issueId: string
+): Promise<ReactionDoc[]> {
+  const snap = await getDocs(
+    collection(db, "newsletters", newsletterId, "issues", issueId, "reactions")
+  );
+  return snap.docs.map((d) => d.data() as ReactionDoc);
+}
+
+/**
+ * Create or update a user's emoji reactions for one section or submission.
+ * @param newsletterId - Parent newsletter document ID
+ * @param issueId - Issue document ID
+ * @param sectionId - Target section ID or "sub:{submissionId}"
+ * @param uid - Firebase Auth UID of the reactor
+ * @param userName - Denormalized display name at reaction time
+ * @param emojis - Non-empty list of emoji keys
+ */
+export async function setSectionReaction(
+  newsletterId: string,
+  issueId: string,
+  sectionId: string,
+  uid: string,
+  userName: string,
+  emojis: string[]
+): Promise<void> {
+  await setDoc(
+    doc(
+      db,
+      "newsletters",
+      newsletterId,
+      "issues",
+      issueId,
+      "reactions",
+      reactionDocId(sectionId, uid)
+    ),
+    {
+      sectionId,
+      uid,
+      userName,
+      emojis,
+      updatedAt: Timestamp.now(),
+    }
+  );
+}
+
+/**
+ * Delete a user's reaction document for a section (when their last emoji is toggled off).
+ * @param newsletterId - Parent newsletter document ID
+ * @param issueId - Issue document ID
+ * @param sectionId - Target section ID or "sub:{submissionId}"
+ * @param uid - Firebase Auth UID of the reactor
+ */
+export async function deleteSectionReaction(
+  newsletterId: string,
+  issueId: string,
+  sectionId: string,
+  uid: string
+): Promise<void> {
+  await deleteDoc(
+    doc(
+      db,
+      "newsletters",
+      newsletterId,
+      "issues",
+      issueId,
+      "reactions",
+      reactionDocId(sectionId, uid)
+    )
   );
 }

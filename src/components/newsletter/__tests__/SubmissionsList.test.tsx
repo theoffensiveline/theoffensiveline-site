@@ -1,9 +1,10 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "styled-components";
 import { SubmissionsList } from "../SubmissionsList";
 import { getSubmissions } from "../../../services/firestoreCrud";
+import { submissionReactionTargetId } from "../../../utils/reactionUtils";
 
 jest.mock("../../../services/firestoreCrud", () => ({
   getSubmissions: jest.fn(),
@@ -123,5 +124,62 @@ describe("SubmissionsList", () => {
     );
     expect(screen.getByText("Screenshot attached")).toBeInTheDocument();
     expect(screen.getByAltText("Caption + Upload")).toHaveAttribute("src", dataUrl);
+  });
+
+  it("renders a ReactionBar per submission keyed by sub:{submissionId} when reactions are provided", async () => {
+    mockGetSubmissions.mockResolvedValue([
+      {
+        id: "sub-1",
+        title: "Hot Take",
+        text: "Drafting a kicker round 1",
+        authorUid: "u1",
+        authorName: "Trevor",
+        season: 2026,
+        week: 14,
+        leagueId: "l1",
+        createdAt: {} as any,
+      },
+    ]);
+
+    const onToggle = jest.fn();
+    const onSignIn = jest.fn().mockResolvedValue(undefined);
+    const bySection = new Map([
+      [
+        submissionReactionTargetId("sub-1"),
+        [
+          {
+            emoji: "🤡",
+            count: 1,
+            reactedByMe: false,
+            users: [{ uid: "u2", userName: "Alex" }],
+          },
+        ],
+      ],
+    ]);
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <ThemeProvider theme={theme as any}>
+          <SubmissionsList
+            newsletterId="nl-1"
+            issueId="2026_w14"
+            reactions={{
+              bySection,
+              currentUid: "u1",
+              isSignedIn: true,
+              onToggle,
+              onSignIn,
+            }}
+          />
+        </ThemeProvider>
+      </QueryClientProvider>
+    );
+
+    const clownBtn = await screen.findByRole("button", { name: /Clown reaction, 1: Alex/i });
+    fireEvent.click(clownBtn);
+    expect(onToggle).toHaveBeenCalledWith("sub:sub-1", "🤡");
   });
 });

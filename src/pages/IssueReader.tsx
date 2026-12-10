@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { useNewsletterDoc } from "../hooks/useNewsletterDoc";
 import { useNewsletterData } from "../hooks/useNewsletterData";
+import { useIssueReactions } from "../hooks/useIssueReactions";
 import { getAllIssues, getIssue } from "../services/firestoreCrud";
 import { isIssueLive, isIssueScheduled, formatScheduleTime } from "../utils/issueSchedule";
 import { setSelectedNewsletter } from "../utils/selectedNewsletter";
@@ -31,6 +32,9 @@ import {
   NewsletterTitle,
 } from "../components/newsletters/newsStyles";
 import type { IssueDoc } from "../types/firestore";
+import type { AggregatedReaction } from "../utils/reactionUtils";
+
+const EMPTY_REACTIONS: AggregatedReaction[] = [];
 
 const TopBar = styled.div`
   display: flex;
@@ -224,6 +228,31 @@ function IssueReader(): React.ReactElement {
   const motwSeed = newsletter?.seasons.find((s) => s.leagueId === issue?.leagueId)?.motwSeed;
   const newsletterData = useNewsletterData(issue?.leagueId, issue?.week ?? NaN, motwSeed);
 
+  const live = issue ? isIssueLive(issue) : false;
+  const scheduled = issue ? isIssueScheduled(issue) : false;
+  const issueReactions = useIssueReactions(newsletterId, issueId, live);
+
+  const submissionsReactions = useMemo(
+    () =>
+      live
+        ? {
+            bySection: issueReactions.reactionsBySection,
+            currentUid: issueReactions.currentUid,
+            isSignedIn: issueReactions.isSignedIn,
+            onToggle: issueReactions.toggleReaction,
+            onSignIn: issueReactions.signIn,
+          }
+        : undefined,
+    [
+      live,
+      issueReactions.reactionsBySection,
+      issueReactions.currentUid,
+      issueReactions.isSignedIn,
+      issueReactions.toggleReaction,
+      issueReactions.signIn,
+    ]
+  );
+
   const { prevIssue, nextIssue } = useMemo(() => {
     if (!allIssues || !issueId) return { prevIssue: null, nextIssue: null };
     const visible = allIssues
@@ -286,8 +315,6 @@ function IssueReader(): React.ReactElement {
   if (newsletterLoading || !isFetched) return <Centered>Loading…</Centered>;
   if (!newsletter) return <Centered>Newsletter not found.</Centered>;
   if (!issue) return <Centered>This issue doesn't exist yet.</Centered>;
-  const live = isIssueLive(issue);
-  const scheduled = isIssueScheduled(issue);
   if (!live && !isEditor) {
     return (
       <Centered>
@@ -372,11 +399,28 @@ function IssueReader(): React.ReactElement {
               data={newsletterData}
               leagueId={issue.leagueId}
               week={issue.week}
+              reactions={
+                live
+                  ? {
+                      items: issueReactions.reactionsBySection.get(section.id) ?? EMPTY_REACTIONS,
+                      currentUid: issueReactions.currentUid,
+                      isSignedIn: issueReactions.isSignedIn,
+                      onToggle: issueReactions.toggleReaction,
+                      onSignIn: issueReactions.signIn,
+                    }
+                  : undefined
+              }
             />
           ))}
         </SectionsWrap>
 
-        {issue.week !== null && <SubmissionsList newsletterId={newsletterId!} issueId={issueId!} />}
+        {issue.week !== null && (
+          <SubmissionsList
+            newsletterId={newsletterId!}
+            issueId={issueId!}
+            reactions={submissionsReactions}
+          />
+        )}
 
         <IssueFooter>
           {prevIssue ? (

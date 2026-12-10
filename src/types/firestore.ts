@@ -18,6 +18,9 @@
  *
  * NOTE: /newsletters/{id}/issues/{issueId}/submissions/ holds user
  *       submissions appended to the bottom of an issue (#submit).
+ *
+ * NOTE: /newsletters/{id}/issues/{issueId}/reactions/ holds per-user emoji
+ *       reactions on sections and submissions.
  */
 
 import { Timestamp } from "firebase/firestore";
@@ -293,4 +296,28 @@ export interface SubmissionDoc {
   leagueId: string;
   /** Timestamp when the submission was created. */
   createdAt: Timestamp;
+}
+
+/**
+ * /newsletters/{newsletterId}/issues/{issueId}/reactions/{sectionId}_{uid}
+ *
+ * Per-user emoji reactions on an issue section or reader submission.
+ * One document per (sectionId, uid) keeps reads single-query and avoids
+ * write contention between readers.
+ */
+export interface ReactionDoc {
+  /** Target section ID within the issue, or "sub:{submissionId}" for reader submissions. */
+  sectionId: string;
+  /** Firebase Auth UID of the reactor. */
+  uid: string;
+  /** Denormalized display name at reaction time (user docs aren't publicly readable). */
+  userName: string;
+  /**
+   * Non-empty list of emoji keys this user reacted with on this section.
+   * Stored as open strings (currently Unicode emojis) so custom emoji keys
+   * can be added later without schema or rules changes.
+   */
+  emojis: string[];
+  /** Timestamp of the user's last reaction change on this section. */
+  updatedAt: Timestamp;
 }
