@@ -268,13 +268,14 @@ export interface WeekDataDoc {
  * authenticated user can create one; the editor never curates them — they
  * render verbatim below the issue's sections in the reader.
  *
- * `text` is free-form. A bare image URL renders as an <img> and a bare
- * tweet URL renders as an embedded tweet; otherwise plain text.
+ * `text` is free-form. A bare image URL renders as an <img>, a bare video URL
+ * renders as a <video>, and a bare social post URL (tweet, Instagram, TikTok)
+ * renders as an embed; otherwise plain text.
  */
 export interface SubmissionDoc {
   /** Submission title (optional, may be empty string). */
   title: string;
-  /** Body text, or a bare image/tweet URL rendered as an embed by the reader. */
+  /** Body text, or a bare media/social URL rendered as an embed by the reader. */
   text: string;
   /** Firebase Auth UID of the submitter. */
   authorUid: string;

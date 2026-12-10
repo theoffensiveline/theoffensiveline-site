@@ -9,9 +9,10 @@
  * the current NFL week) and enters a title + text. The submission is written
  * to `/newsletters/{id}/issues/{season}_w{NN}/submissions/` and renders at the
  * bottom of that issue in the reader. A bare image URL in the text field is
- * rendered as an <img> by the reader; a bare tweet URL renders as an embedded
- * tweet; a bare Instagram reel/post URL renders as an Instagram embed; a bare
- * TikTok video URL renders as a TikTok embed.
+ * rendered as an <img> by the reader; a bare video URL renders as a <video>; a
+ * bare tweet URL renders as an embedded tweet; a bare Instagram reel/post URL
+ * renders as an Instagram embed; a bare TikTok video URL renders as a TikTok
+ * embed.
  *
  * The legacy Submit.jsx / /submit/:leagueId route still exists but is no
  * longer linked — the `submit` feature flag always points here.
@@ -43,7 +44,10 @@ import { getNflState } from "../utils/api/FantasyAPI";
 import { getSelectedNewsletterId } from "../utils/selectedNewsletter";
 import { isIssueLive } from "../utils/issueSchedule";
 import {
+  getImageUrl,
+  getVideoUrl,
   isImageUrl,
+  isVideoUrl,
   isBareUrl,
   getTweetId,
   getInstagramEmbedUrl,
@@ -190,6 +194,13 @@ const PriorText = styled.div`
 `;
 
 const PriorImage = styled.img`
+  max-width: 100%;
+  width: 100%;
+  margin-top: 4px;
+`;
+
+const PriorVideo = styled.video`
+  display: block;
   max-width: 100%;
   width: 100%;
   margin-top: 4px;
@@ -343,30 +354,33 @@ export default function NewsletterSubmit(): React.ReactElement {
     setEditText("");
   };
 
-  // Bare links that aren't a direct image or tweet render as plain text —
-  // warn before saving so users don't paste an image's page link (e.g.
-  // imgflip.com/i/xyz) expecting it to embed.
+  // Bare links that aren't a direct media file or supported social post render
+  // as plain links — warn before saving so users don't paste a page link (e.g.
+  // imgflip.com/i/xyz or imgur.com/a/xyz) expecting it to embed.
   const confirmPlainTextLink = (value: string): boolean => {
     const trimmed = value.trim();
     if (
       !isBareUrl(trimmed) ||
       isImageUrl(trimmed) ||
+      isVideoUrl(trimmed) ||
       getTweetId(trimmed) ||
       getInstagramEmbedUrl(trimmed) ||
       isTikTokUrl(trimmed)
     )
       return true;
     return window.confirm(
-      "This link won't embed — it'll show as a plain link in the newsletter. If you meant to share an image, use a direct image URL ending in .png, .jpg, .gif, etc. A link to the image's page won't render.\n\nSubmit anyway?"
+      "This link won't embed — it'll show as a plain link in the newsletter. If you meant to share an image or video, use a direct file URL ending in .png, .jpg, .gif, .mp4, etc. A link to the page won't render.\n\nSubmit anyway?"
     );
   };
 
-  /* TikTok short links (/t/{code}, vm., vt.) don't carry the video ID —
-     resolve them through TikTok's oEmbed endpoint and store the canonical
-     URL so the reader embeds without extra fetches. Returns the text to
+  /* Normalize direct media URLs (e.g. schemeless i.imgur.com/... or .gifv) and
+     resolve TikTok short links (/t/{code}, vm., vt.) through TikTok's oEmbed
+     endpoint so the reader embeds without extra fetches. Returns the text to
      store, or null if unresolvable (the user is prompted for a full URL). */
   const resolveSubmissionText = async (value: string): Promise<string | null> => {
     const trimmed = value.trim();
+    const directMediaUrl = getImageUrl(trimmed) ?? getVideoUrl(trimmed);
+    if (directMediaUrl) return directMediaUrl;
     if (!isTikTokUrl(trimmed)) return trimmed;
     setStatus({ message: "Resolving TikTok link…", error: false });
     const resolved = await resolveTikTokUrl(trimmed);
@@ -511,8 +525,8 @@ export default function NewsletterSubmit(): React.ReactElement {
           rows={4}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Say something — or paste an image, tweet, Instagram, or TikTok URL to embed it"
-          helperText="To embed an image, upload it to imgur.com first, then paste the direct image link (right-click the image → copy image address — it should start with i.imgur.com). A link to the imgur page won't render."
+          placeholder="Say something — or paste an image, video, tweet, Instagram, or TikTok URL to embed it"
+          helperText="To embed an image or video, upload it to imgur.com first, then paste the direct media link (right-click → copy image/video address — it should start with i.imgur.com and end in .png, .jpg, .gif, .mp4, etc.). A link to the imgur page won't render."
         />
 
         <FormControlLabel
@@ -532,6 +546,8 @@ export default function NewsletterSubmit(): React.ReactElement {
           <PriorSection>
             <h3>Your submissions for Week {week}</h3>
             {mine.map((s) => {
+              const imageUrl = getImageUrl(s.text);
+              const videoUrl = getVideoUrl(s.text);
               const tweetId = getTweetId(s.text);
               const instagramUrl = getInstagramEmbedUrl(s.text);
               const isTikTok = isTikTokUrl(s.text);
@@ -570,8 +586,16 @@ export default function NewsletterSubmit(): React.ReactElement {
                   ) : (
                     <>
                       <PriorTitle>{s.title || "(untitled)"}</PriorTitle>
-                      {isImageUrl(s.text) ? (
-                        <PriorImage src={s.text.trim()} alt={s.title || "submission"} />
+                      {imageUrl ? (
+                        <PriorImage src={imageUrl} alt={s.title || "submission"} />
+                      ) : videoUrl ? (
+                        <PriorVideo
+                          src={videoUrl}
+                          aria-label={s.title || "submission video"}
+                          controls
+                          playsInline
+                          preload="metadata"
+                        />
                       ) : tweetId ? (
                         <TweetEmbed tweetId={tweetId} url={s.text.trim()} />
                       ) : instagramUrl ? (

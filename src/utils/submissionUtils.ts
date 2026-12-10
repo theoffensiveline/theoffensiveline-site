@@ -2,10 +2,10 @@ import { getProxyEndpoint } from "./api/proxyService";
 
 /**
  * Helpers for user-submitted newsletter content (#submit). A submission's
- * `text` field is free-form: bare image URLs render as <img>, bare tweet
- * URLs render as embedded tweets, bare Instagram reel/post URLs render as
- * Instagram embeds, bare TikTok video URLs render as TikTok embeds,
- * everything else is plain text.
+ * `text` field is free-form: bare image URLs render as <img>, bare video URLs
+ * render as <video>, bare tweet URLs render as embedded tweets, bare Instagram
+ * reel/post URLs render as Instagram embeds, bare TikTok video URLs render as
+ * TikTok embeds, everything else is plain text.
  */
 
 /** True if a string is a bare http(s) URL (no whitespace or surrounding prose). */
@@ -13,11 +13,52 @@ export function isBareUrl(s: string): boolean {
   return /^https?:\/\/\S+$/i.test(s.trim());
 }
 
-/** True if a string is a bare image URL (http/https, no whitespace, common image extension). */
-export function isImageUrl(s: string): boolean {
+/**
+ * Extract a normalized http(s) image URL if a string is a bare direct image
+ * link (with or without http(s)://, no whitespace, common image extension).
+ * Returns null otherwise.
+ */
+export function getImageUrl(s: string): string | null {
   const trimmed = s.trim();
-  if (trimmed.length === 0 || /\s/.test(trimmed)) return false;
-  return /^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(trimmed);
+  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
+  if (
+    !/^(?:https?:\/\/[^/\s]+\/|(?:[a-z0-9-]+\.)+[a-z]{2,}\/)\S*\.(png|jpe?g|gif|webp|svg|bmp)(?:[?#]\S*)?$/i.test(
+      trimmed
+    )
+  ) {
+    return null;
+  }
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+/** True if a string is a bare image URL (no whitespace, common image extension). */
+export function isImageUrl(s: string): boolean {
+  return getImageUrl(s) !== null;
+}
+
+/**
+ * Extract a normalized http(s) video URL if a string is a bare direct video
+ * link (with or without http(s)://, no whitespace, common video extension).
+ * Rewrites Imgur .gifv wrapper URLs to their underlying .mp4 stream so they
+ * play directly in a <video> element. Returns null otherwise.
+ */
+export function getVideoUrl(s: string): string | null {
+  const trimmed = s.trim();
+  if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
+  if (
+    !/^(?:https?:\/\/[^/\s]+\/|(?:[a-z0-9-]+\.)+[a-z]{2,}\/)\S*\.(mp4|webm|mov|m4v|ogv|ogg|gifv)(?:[?#]\S*)?$/i.test(
+      trimmed
+    )
+  ) {
+    return null;
+  }
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  return withScheme.replace(/\.gifv(?=[?#]|$)/i, ".mp4");
+}
+
+/** True if a string is a bare direct video URL (no whitespace, common video extension). */
+export function isVideoUrl(s: string): boolean {
+  return getVideoUrl(s) !== null;
 }
 
 /**
