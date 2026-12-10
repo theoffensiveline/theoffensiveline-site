@@ -1,4 +1,8 @@
 import {
+  getImageUrl,
+  isImageUrl,
+  getVideoUrl,
+  isVideoUrl,
   getInstagramEmbedUrl,
   getTikTokEmbedData,
   isTikTokUrl,
@@ -10,6 +14,58 @@ import { getProxyEndpoint } from "../api/proxyService";
    jest.mock is hoisted above the imports. */
 jest.mock("../api/proxyService", () => ({ getProxyEndpoint: jest.fn() }));
 const mockGetProxyEndpoint = getProxyEndpoint as jest.MockedFunction<typeof getProxyEndpoint>;
+
+describe("getImageUrl / isImageUrl", () => {
+  it("accepts direct http(s) image URLs", () => {
+    expect(getImageUrl("https://i.imgur.com/abc123.png")).toBe("https://i.imgur.com/abc123.png");
+    expect(getImageUrl("http://example.com/photo.JPG?size=large")).toBe(
+      "http://example.com/photo.JPG?size=large"
+    );
+    expect(isImageUrl("https://i.imgur.com/abc123.gif")).toBe(true);
+  });
+
+  it("normalizes schemeless direct image URLs to https://", () => {
+    expect(getImageUrl("i.imgur.com/abc123.png")).toBe("https://i.imgur.com/abc123.png");
+    expect(isImageUrl("i.imgur.com/abc123.webp")).toBe(true);
+  });
+
+  it("rejects video URLs, page URLs, and non-bare strings", () => {
+    expect(getImageUrl("https://i.imgur.com/BTwZVEq.mp4")).toBeNull();
+    expect(getImageUrl("https://imgur.com/a/abc123")).toBeNull();
+    expect(getImageUrl("look at https://i.imgur.com/abc123.png")).toBeNull();
+    expect(getImageUrl("")).toBeNull();
+    expect(isImageUrl("i.imgur.com/BTwZVEq.mp4")).toBe(false);
+  });
+});
+
+describe("getVideoUrl / isVideoUrl", () => {
+  it("accepts direct http(s) video URLs", () => {
+    expect(getVideoUrl("https://i.imgur.com/BTwZVEq.mp4")).toBe("https://i.imgur.com/BTwZVEq.mp4");
+    expect(getVideoUrl("  https://cdn.example.com/clips/shot.webm?v=2  ")).toBe(
+      "https://cdn.example.com/clips/shot.webm?v=2"
+    );
+    expect(isVideoUrl("https://example.com/video.MOV")).toBe(true);
+  });
+
+  it("normalizes schemeless direct video URLs like i.imgur.com/BTwZVEq.mp4 to https://", () => {
+    expect(getVideoUrl("i.imgur.com/BTwZVEq.mp4")).toBe("https://i.imgur.com/BTwZVEq.mp4");
+    expect(isVideoUrl("i.imgur.com/BTwZVEq.mp4")).toBe(true);
+  });
+
+  it("rewrites .gifv wrapper links to .mp4 streams", () => {
+    expect(getVideoUrl("https://i.imgur.com/BTwZVEq.gifv")).toBe("https://i.imgur.com/BTwZVEq.mp4");
+    expect(getVideoUrl("i.imgur.com/BTwZVEq.gifv?1")).toBe("https://i.imgur.com/BTwZVEq.mp4?1");
+  });
+
+  it("rejects image URLs, album/page URLs, and non-bare strings", () => {
+    expect(getVideoUrl("https://i.imgur.com/abc123.png")).toBeNull();
+    expect(getVideoUrl("https://imgur.com/a/BTwZVEq")).toBeNull();
+    expect(getVideoUrl("watch this https://i.imgur.com/BTwZVEq.mp4")).toBeNull();
+    expect(getVideoUrl("video.mp4")).toBeNull();
+    expect(getVideoUrl("")).toBeNull();
+    expect(isVideoUrl("https://imgur.com/BTwZVEq")).toBe(false);
+  });
+});
 
 describe("getInstagramEmbedUrl", () => {
   it("canonicalizes a bare reel URL", () => {

@@ -5,31 +5,73 @@
  */
 import React from "react";
 import styled from "styled-components";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, Node, mergeAttributes } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
-import { isImageUrl } from "../../utils/submissionUtils";
+import { getImageUrl, getVideoUrl } from "../../utils/submissionUtils";
 
 type TiptapDoc = Record<string, unknown>;
 
 const EMPTY_DOC: TiptapDoc = { type: "doc", content: [{ type: "paragraph" }] };
 
+const Video = Node.create({
+  name: "video",
+  group: "block",
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      src: { default: null },
+    };
+  },
+  parseHTML() {
+    return [{ tag: 'video[src]:not([src^="data:"])' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return [
+      "video",
+      mergeAttributes({ controls: "", playsinline: "", preload: "metadata" }, HTMLAttributes),
+    ];
+  },
+});
+
 /**
- * Rewrites paragraphs that contain nothing but a bare image URL into image
- * nodes — same contract as submission text (#submit). Covers commentary
- * saved before image support and URLs typed instead of pasted.
+ * Rewrites paragraphs that contain nothing but a bare image or video URL into
+ * image/video nodes — same contract as submission text (#submit). Also upgrades
+ * image nodes whose `src` is a video URL into video nodes.
  */
-function withImageNodes(doc: TiptapDoc): TiptapDoc {
+function withMediaNodes(doc: TiptapDoc): TiptapDoc {
   const content = doc.content;
   if (!Array.isArray(content)) return doc;
   let changed = false;
   const next = content.map((node) => {
-    const n = node as { type?: string; content?: { type?: string; text?: string }[] };
+    const n = node as {
+      type?: string;
+      attrs?: { src?: string };
+      content?: { type?: string; text?: string }[];
+    };
+    if (n.type === "image" && n.attrs?.src) {
+      const videoUrl = getVideoUrl(n.attrs.src);
+      if (videoUrl) {
+        changed = true;
+        return { type: "video", attrs: { src: videoUrl } };
+      }
+      return node;
+    }
     const sole = n.content?.length === 1 ? n.content[0] : undefined;
-    if (n.type === "paragraph" && sole?.type === "text" && sole.text && isImageUrl(sole.text)) {
-      changed = true;
-      return { type: "image", attrs: { src: sole.text.trim() } };
+    if (n.type === "paragraph" && sole?.type === "text" && sole.text) {
+      const imageUrl = getImageUrl(sole.text);
+      if (imageUrl) {
+        changed = true;
+        return { type: "image", attrs: { src: imageUrl } };
+      }
+      const videoUrl = getVideoUrl(sole.text);
+      if (videoUrl) {
+        changed = true;
+        return { type: "video", attrs: { src: videoUrl } };
+      }
     }
     return node;
   });
@@ -57,7 +99,8 @@ const EditorFrame = styled.div`
       color: ${({ theme }: any) => theme.newsBlue};
     }
 
-    img {
+    img,
+    video {
       display: block;
       max-width: 100%;
       border-radius: 8px;
@@ -108,7 +151,8 @@ const ViewBody = styled.div`
       color: ${({ theme }: any) => theme.newsBlue};
     }
 
-    img {
+    img,
+    video {
       display: block;
       max-width: 100%;
       border-radius: 8px;
@@ -117,7 +161,7 @@ const ViewBody = styled.div`
   }
 `;
 
-const extensions = [StarterKit, Link.configure({ openOnClick: false }), Image];
+const extensions = [StarterKit, Link.configure({ openOnClick: false }), Image, Video];
 
 interface RichTextEditorProps {
   content: TiptapDoc | undefined;
@@ -132,18 +176,27 @@ export function RichTextEditor({
 }: RichTextEditorProps): React.ReactElement {
   const editor = useEditor({
     extensions,
-    content: withImageNodes(content ?? EMPTY_DOC),
+    content: withMediaNodes(content ?? EMPTY_DOC),
     editable: !disabled,
     onUpdate: ({ editor: e }) => onChange(e.getJSON() as TiptapDoc),
     editorProps: {
-      // Bare image URL on the clipboard → image node at the cursor, same as
-      // submissions. Anything else falls through to the default paste.
+      // Bare image or video URL on the clipboard → media node at the cursor,
+      // same as submissions. Anything else falls through to the default paste.
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain").trim() ?? "";
-        if (!isImageUrl(text)) return false;
-        const node = view.state.schema.nodes.image.create({ src: text });
-        view.dispatch(view.state.tr.replaceSelectionWith(node));
-        return true;
+        const imageUrl = getImageUrl(text);
+        if (imageUrl) {
+          const node = view.state.schema.nodes.image.create({ src: imageUrl });
+          view.dispatch(view.state.tr.replaceSelectionWith(node));
+          return true;
+        }
+        const videoUrl = getVideoUrl(text);
+        if (videoUrl) {
+          const node = view.state.schema.nodes.video.create({ src: videoUrl });
+          view.dispatch(view.state.tr.replaceSelectionWith(node));
+          return true;
+        }
+        return false;
       },
     },
   });
@@ -171,7 +224,31 @@ export function RichTextEditor({
     if (!editor) return;
     const url = window.prompt("Image URL", "https://");
     if (url === null || url.trim() === "") return;
-    editor.chain().focus().setImage({ src: url.trim() }).run();
+    const videoUrl = getVideoUrl(url);
+    if (videoUrl) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "video", attrs: { src: videoUrl } })
+        .run();
+      return;
+    }
+    editor
+      .chain()
+      .focus()
+      .setImage({ src: getImageUrl(url) ?? url.trim() })
+      .run();
+  };
+
+  const setVideo = () => {
+    if (!editor) return;
+    const url = window.prompt("Video URL", "https://");
+    if (url === null || url.trim() === "") return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({ type: "video", attrs: { src: getVideoUrl(url) ?? url.trim() } })
+      .run();
   };
 
   return (
@@ -198,6 +275,9 @@ export function RichTextEditor({
           <ToolButton type="button" onClick={setImage}>
             Image
           </ToolButton>
+          <ToolButton type="button" onClick={setVideo}>
+            Video
+          </ToolButton>
         </Toolbar>
       )}
       <EditorContent editor={editor} />
@@ -209,14 +289,14 @@ export function RichTextEditor({
 export function RichTextView({ content }: { content: TiptapDoc | undefined }): React.ReactElement {
   const editor = useEditor({
     extensions,
-    content: withImageNodes(content ?? EMPTY_DOC),
+    content: withMediaNodes(content ?? EMPTY_DOC),
     editable: false,
   });
   // useEditor only reads `content` at mount — re-sync when a refetch (e.g.
   // window refocus past staleTime) delivers updated commentary, or the view
   // keeps showing the old text until a full reload (#84 swarm review).
   React.useEffect(() => {
-    if (editor) editor.commands.setContent(withImageNodes(content ?? EMPTY_DOC));
+    if (editor) editor.commands.setContent(withMediaNodes(content ?? EMPTY_DOC));
   }, [editor, content]);
   return (
     <ViewBody>

@@ -1,17 +1,18 @@
 /**
  * SubmissionsList (#submit) — renders user-submitted blurbs at the bottom of
  * an issue in the reader. Each submission shows its title, author, and body.
- * A bare image URL in `text` renders as an <img>; a bare tweet URL renders
- * as an embedded tweet; a bare Instagram reel/post URL renders as an
- * Instagram embed; a bare TikTok video URL renders as a TikTok embed; other
- * bare URLs render as links; otherwise plain text.
+ * A bare image URL in `text` renders as an <img>; a bare video URL renders as
+ * a <video>; a bare tweet URL renders as an embedded tweet; a bare Instagram
+ * reel/post URL renders as an Instagram embed; a bare TikTok video URL renders
+ * as a TikTok embed; other bare URLs render as links; otherwise plain text.
  */
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import styled from "styled-components";
 import { getSubmissions } from "../../services/firestoreCrud";
 import {
-  isImageUrl,
+  getImageUrl,
+  getVideoUrl,
   isBareUrl,
   getTweetId,
   getInstagramEmbedUrl,
@@ -59,6 +60,13 @@ const SubmissionImage = styled.img`
   margin-top: 4px;
 `;
 
+const SubmissionVideo = styled.video`
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  margin-top: 4px;
+`;
+
 interface SubmissionsListProps {
   newsletterId: string;
   issueId: string;
@@ -79,14 +87,24 @@ export function SubmissionsList({
     <Wrapper>
       <ArticleSubheader>Reader Submissions</ArticleSubheader>
       {data.map((s) => {
+        const imageUrl = getImageUrl(s.text);
+        const videoUrl = getVideoUrl(s.text);
         const tweetId = getTweetId(s.text);
         const instagramUrl = getInstagramEmbedUrl(s.text);
         const isTikTok = isTikTokUrl(s.text);
         return (
           <SubmissionCard key={s.id}>
             {s.title && <SubmissionTitle>{s.title}</SubmissionTitle>}
-            {isImageUrl(s.text) ? (
-              <SubmissionImage src={s.text.trim()} alt={s.title || "submission"} />
+            {imageUrl ? (
+              <SubmissionImage src={imageUrl} alt={s.title || "submission"} />
+            ) : videoUrl ? (
+              <SubmissionVideo
+                src={videoUrl}
+                aria-label={s.title || "submission video"}
+                controls
+                playsInline
+                preload="metadata"
+              />
             ) : tweetId ? (
               <TweetEmbed tweetId={tweetId} url={s.text.trim()} />
             ) : instagramUrl ? (
