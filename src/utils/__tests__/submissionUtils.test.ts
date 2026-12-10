@@ -7,6 +7,11 @@ import {
   getTikTokEmbedData,
   isTikTokUrl,
   resolveTikTokUrl,
+  isImageDataUrl,
+  parseSubmissionBlocks,
+  composeSubmissionText,
+  splitSubmissionForEdit,
+  findUnembeddableBareLinks,
 } from "../submissionUtils";
 import { getProxyEndpoint } from "../api/proxyService";
 
@@ -256,5 +261,73 @@ describe("resolveTikTokUrl", () => {
     await expect(resolveTikTokUrl("https://www.tiktok.com/t/FAILa01/")).resolves.toBeNull();
     await expect(resolveTikTokUrl("https://www.tiktok.com/t/FAILb02/")).resolves.toBeNull();
     await expect(resolveTikTokUrl("https://www.tiktok.com/t/FAILc03/")).resolves.toBeNull();
+  });
+});
+
+describe("isImageDataUrl", () => {
+  it("accepts valid base64 image data URLs and rejects invalid ones", () => {
+    expect(isImageDataUrl("data:image/webp;base64,UklGRh4AAABXRUJQ")).toBe(true);
+    expect(isImageDataUrl("  data:image/png;base64,iVBORw0KGgo=  ")).toBe(true);
+    expect(isImageDataUrl("data:image/svg+xml;base64,PHN2Zz4=")).toBe(false);
+    expect(isImageDataUrl("https://i.imgur.com/abc.png")).toBe(false);
+  });
+});
+
+describe("parseSubmissionBlocks", () => {
+  it("parses a single bare media or embed URL into one block", () => {
+    expect(parseSubmissionBlocks("i.imgur.com/abc.png")).toEqual([
+      { kind: "image", src: "https://i.imgur.com/abc.png" },
+    ]);
+    expect(parseSubmissionBlocks("https://x.com/user/status/12345")).toEqual([
+      { kind: "tweet", tweetId: "12345", url: "https://x.com/user/status/12345" },
+    ]);
+  });
+
+  it("supports combining multi-paragraph captions with image URLs, data URLs, and embeds", () => {
+    const dataUrl = "data:image/webp;base64,UklGRh4AAABXRUJQ";
+    const input = `Line 1\n\nLine 2\n${dataUrl}\nhttps://x.com/user/status/999\nhttps://imgur.com/a/pageOnly`;
+    expect(parseSubmissionBlocks(input)).toEqual([
+      { kind: "text", text: "Line 1\n\nLine 2" },
+      { kind: "image", src: dataUrl },
+      { kind: "tweet", tweetId: "999", url: "https://x.com/user/status/999" },
+      { kind: "link", url: "https://imgur.com/a/pageOnly" },
+    ]);
+  });
+
+  it("returns empty array for blank input", () => {
+    expect(parseSubmissionBlocks("   \n  ")).toEqual([]);
+  });
+});
+
+describe("composeSubmissionText / splitSubmissionForEdit", () => {
+  const dataUrl = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+  it("joins caption and uploaded image data URL and cleanly splits them back for editing", () => {
+    const composed = composeSubmissionText("  Look at this meme  ", dataUrl);
+    expect(composed).toBe(`Look at this meme\n${dataUrl}`);
+    expect(splitSubmissionForEdit(composed)).toEqual({
+      text: "Look at this meme",
+      attachedImageDataUrl: dataUrl,
+    });
+  });
+
+  it("handles image-only and text-only submissions", () => {
+    expect(composeSubmissionText("", dataUrl)).toBe(dataUrl);
+    expect(splitSubmissionForEdit(dataUrl)).toEqual({
+      text: "",
+      attachedImageDataUrl: dataUrl,
+    });
+    expect(splitSubmissionForEdit("Just a quote")).toEqual({
+      text: "Just a quote",
+      attachedImageDataUrl: null,
+    });
+  });
+});
+
+describe("findUnembeddableBareLinks", () => {
+  it("flags bare page links while ignoring direct media and supported social embeds", () => {
+    const raw =
+      "Check this:\nhttps://imgur.com/a/album123\nhttps://i.imgur.com/direct.png\nhttps://x.com/foo/status/42";
+    expect(findUnembeddableBareLinks(raw)).toEqual(["https://imgur.com/a/album123"]);
   });
 });

@@ -53,6 +53,7 @@ const LEAGUE_PAGE_PATTERNS = [
   // NOT /league/:leagueId/newsletters — the discovery page is an entry point
   // from the platform login flows, where "back to league home" makes no sense.
   "/submit/:leagueId",
+  "/newsletter-submit/:leagueId",
   "/bylaws/:leagueId",
   "/leaderboards/:leagueId",
   "/survivorHome/:leagueId",
@@ -65,8 +66,9 @@ function LeagueBackBar(): React.ReactElement | null {
   const navigate = useNavigate();
   const fromFeed = (state as { fromFeed?: string } | null)?.fromFeed;
 
-  // League home → back to the unified feed.
-  const homeMatch = matchPath("/home/:leagueId", pathname);
+  // League home or parameterless submit page → back to the unified feed.
+  const homeMatch =
+    matchPath("/home/:leagueId", pathname) ?? matchPath("/newsletter-submit", pathname);
   if (homeMatch) {
     return (
       <Bar>

@@ -195,3 +195,213 @@ export function resolveTikTokUrl(url: string): Promise<TikTokEmbedData | null> {
   tiktokResolveCache.set(trimmed, promise);
   return promise;
 }
+
+const IMAGE_DATA_URL_RE = /^data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i;
+
+/** True if a string is a base64-encoded image data URL produced by direct upload. */
+export function isImageDataUrl(s: string): boolean {
+  return IMAGE_DATA_URL_RE.test(s.trim());
+}
+
+export type SubmissionBlock =
+  | { kind: "image"; src: string }
+  | { kind: "video"; src: string }
+  | { kind: "tweet"; tweetId: string; url: string }
+  | { kind: "instagram"; url: string }
+  | { kind: "tiktok"; url: string }
+  | { kind: "link"; url: string }
+  | { kind: "text"; text: string };
+
+function classifyLineBlock(line: string): Exclude<SubmissionBlock, { kind: "text" }> | null {
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+  if (isImageDataUrl(trimmed)) return { kind: "image", src: trimmed };
+  const imageUrl = getImageUrl(trimmed);
+  if (imageUrl) return { kind: "image", src: imageUrl };
+  const videoUrl = getVideoUrl(trimmed);
+  if (videoUrl) return { kind: "video", src: videoUrl };
+  const tweetId = getTweetId(trimmed);
+  if (tweetId) return { kind: "tweet", tweetId, url: trimmed };
+  const instagramUrl = getInstagramEmbedUrl(trimmed);
+  if (instagramUrl) return { kind: "instagram", url: instagramUrl };
+  if (isTikTokUrl(trimmed)) return { kind: "tiktok", url: trimmed };
+  if (isBareUrl(trimmed)) return { kind: "link", url: trimmed };
+  return null;
+}
+
+/*
+ * Parse submission text into renderable blocks so captions and bare media or
+ * social URLs can be combined in one submission while remaining backwards
+ * compatible with single-URL submissions.
+ */
+export function parseSubmissionBlocks(raw: string): SubmissionBlock[] {
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  const blocks: SubmissionBlock[] = [];
+  let proseLines: string[] = [];
+
+  const flushProse = () => {
+    while (proseLines.length > 0 && proseLines[0].trim() === "") proseLines.shift();
+    while (proseLines.length > 0 && proseLines[proseLines.length - 1].trim() === "") {
+      proseLines.pop();
+    }
+    if (proseLines.length > 0) {
+      blocks.push({ kind: "text", text: proseLines.join("\n") });
+      proseLines = [];
+    }
+  };
+
+  for (const line of lines) {
+    const mediaBlock = classifyLineBlock(line);
+    if (mediaBlock) {
+      flushProse();
+      blocks.push(mediaBlock);
+    } else if (line.trim() === "") {
+      if (proseLines.length > 0) proseLines.push("");
+    } else {
+      proseLines.push(line);
+    }
+  }
+
+  flushProse();
+  return blocks;
+}
+
+/** Combine an optional text caption and an optional uploaded image data URL. */
+export function composeSubmissionText(
+  caption: string,
+  attachedImageDataUrl: string | null
+): string {
+  const parts: string[] = [];
+  const trimmedCaption = caption.trim();
+  if (trimmedCaption) parts.push(trimmedCaption);
+  if (attachedImageDataUrl && isImageDataUrl(attachedImageDataUrl)) {
+    parts.push(attachedImageDataUrl.trim());
+  }
+  return parts.join("\n");
+}
+
+/*
+ * Split a stored submission into editable caption text and an extracted
+ * uploaded image data URL so raw base64 is never dumped into the edit box.
+ */
+export function splitSubmissionForEdit(raw: string): {
+  text: string;
+  attachedImageDataUrl: string | null;
+} {
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  let attachedImageDataUrl: string | null = null;
+  const remaining: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!attachedImageDataUrl && isImageDataUrl(trimmed)) {
+      attachedImageDataUrl = trimmed;
+    } else {
+      remaining.push(line);
+    }
+  }
+
+  return {
+    text: remaining.join("\n").trim(),
+    attachedImageDataUrl,
+  };
+}
+
+/** Return URLs of bare link lines that will render as plain links rather than embeds. */
+export function findUnembeddableBareLinks(raw: string): string[] {
+  return parseSubmissionBlocks(raw)
+    .filter((b): b is Extract<SubmissionBlock, { kind: "link" }> => b.kind === "link")
+    .map((b) => b.url);
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Couldn't read that image file."));
+      }
+    };
+    reader.onerror = () => reject(new Error("Couldn't read that image file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Couldn't decode that image file."));
+    img.src = src;
+  });
+}
+
+/*
+ * Resize and compress a user-selected or pasted image into a data URL sized
+ * safely below Firestore's 1 MiB document limit. GIFs are kept raw to preserve
+ * animation when they already fit under the byte budget.
+ */
+export async function compressImageToDataUrl(
+  file: File,
+  options?: { maxDimension?: number; maxDataUrlLength?: number }
+): Promise<string> {
+  const maxDimension = options?.maxDimension ?? 1200;
+  const maxDataUrlLength = options?.maxDataUrlLength ?? 450_000;
+
+  if (!file.type.startsWith("image/")) {
+    throw new Error("Please choose an image file (PNG, JPG, GIF, or WebP).");
+  }
+
+  if (file.type === "image/gif") {
+    const gifDataUrl = await readFileAsDataUrl(file);
+    if (gifDataUrl.length <= maxDataUrlLength) return gifDataUrl;
+    throw new Error(
+      "That GIF is too large to attach directly — upload it to Imgur/Giphy and paste the direct .gif link instead."
+    );
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImageElement(objectUrl);
+    const passes = [maxDimension, Math.min(maxDimension, 800)];
+    const qualities = [0.82, 0.7, 0.55, 0.4];
+
+    for (const dim of passes) {
+      const largest = Math.max(img.naturalWidth || 1, img.naturalHeight || 1);
+      const scale = Math.min(1, dim / largest);
+      const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+      const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        throw new Error("Your browser couldn't initialize an image canvas.");
+      }
+
+      const supportsWebp = canvas.toDataURL("image/webp", 0.8).startsWith("data:image/webp");
+      const mime = supportsWebp ? "image/webp" : "image/jpeg";
+      if (!supportsWebp) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+
+      for (const quality of qualities) {
+        const dataUrl = canvas.toDataURL(mime, quality);
+        if (dataUrl.length <= maxDataUrlLength) {
+          return dataUrl;
+        }
+      }
+    }
+
+    throw new Error(
+      "Image is still too large after resizing — try a smaller screenshot or link it directly."
+    );
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

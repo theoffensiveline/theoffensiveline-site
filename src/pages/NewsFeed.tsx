@@ -10,6 +10,7 @@ import { getSeedFeatures } from "../components/constants/LeagueConstants";
 import { getEspnCredentials } from "../utils/espnCredentials";
 import { getReadItemKeys, markItemRead, markItemsRead } from "../utils/readIssues";
 import { setSelectedLeague, setSelectedNewsletter } from "../utils/selectedNewsletter";
+import { getFeedSubmitAction } from "../utils/newsletterSubmitHelpers";
 import AddNewsletterModal from "../components/feed/AddNewsletterModal";
 import LeagueAvatar from "../components/shared/LeagueAvatar";
 import type { LeagueFeature } from "../types/firestore";
@@ -597,6 +598,14 @@ const NewsFeed: React.FC = () => {
     [effectiveSources, selectedSourceId]
   );
 
+  const activeLeagueId =
+    activeSource && selectedSeasonLeagueId ? selectedSeasonLeagueId : activeSource?.leagueId;
+
+  const feedSubmitAction = useMemo(
+    () => getFeedSubmitAction(activeSource, activeLeagueId, visibleSources),
+    [activeSource, activeLeagueId, visibleSources]
+  );
+
   const { data: feedData, isLoading: feedLoading } = useFeedItems(effectiveSources, {
     selectedSourceId: activeSource?.id ?? null,
     selectedSeasonLeagueId: activeSource ? selectedSeasonLeagueId : null,
@@ -771,13 +780,13 @@ const NewsFeed: React.FC = () => {
       return next;
     });
   };
-  const activeLeagueId =
-    activeSource && selectedSeasonLeagueId ? selectedSeasonLeagueId : activeSource?.leagueId;
 
   return (
     <Page>
-      {/* --- Action Strip: Survivor pick reminders + Editor drafts --- */}
-      {((survivorNudges && survivorNudges.length > 0) || drafts.length > 0) && (
+      {/* --- Action Strip: Survivor pick reminders, Editor drafts, & Submit --- */}
+      {((survivorNudges && survivorNudges.length > 0) ||
+        drafts.length > 0 ||
+        !!feedSubmitAction) && (
         <ActionStrip>
           {survivorNudges?.map((nudge) => (
             <SurvivorBanner key={`survivor-${nudge.leagueId}`}>
@@ -824,6 +833,35 @@ const NewsFeed: React.FC = () => {
               </BannerBtn>
             </DraftBanner>
           ))}
+
+          {feedSubmitAction && (
+            <DraftBanner>
+              <BannerText>
+                <BannerTitle>
+                  {feedSubmitAction.kind === "single"
+                    ? `📬 Submit to ${feedSubmitAction.newsletterName}`
+                    : "📬 Submit to a newsletter"}
+                </BannerTitle>
+                <BannerSub>Send in memes or quotes for the next issue.</BannerSub>
+              </BannerText>
+              <BannerBtn
+                $accent="blue"
+                onClick={() => {
+                  const fromFeed = `${location.pathname}${location.search}`;
+                  if (feedSubmitAction.kind === "single") {
+                    setSelectedNewsletter(feedSubmitAction.newsletterId, feedSubmitAction.leagueId);
+                    navigate(`/newsletter-submit/${feedSubmitAction.leagueId}`, {
+                      state: { fromFeed, newsletterId: feedSubmitAction.newsletterId },
+                    });
+                  } else {
+                    navigate("/newsletter-submit", { state: { fromFeed } });
+                  }
+                }}
+              >
+                Submit →
+              </BannerBtn>
+            </DraftBanner>
+          )}
         </ActionStrip>
       )}
 
@@ -945,7 +983,12 @@ const NewsFeed: React.FC = () => {
                   } else {
                     setSelectedLeague(activeLeagueId);
                   }
-                  navigate(f.path(activeLeagueId));
+                  navigate(f.path(activeLeagueId), {
+                    state: {
+                      fromFeed: `${location.pathname}${location.search}`,
+                      newsletterId: activeSource.newsletterId,
+                    },
+                  });
                 }}
               >
                 {f.label}

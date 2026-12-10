@@ -86,4 +86,42 @@ describe("SubmissionsList", () => {
     const img = screen.getByAltText("Imgur Meme");
     expect(img).toHaveAttribute("src", "https://i.imgur.com/abc123.png");
   });
+
+  it("renders caption text alongside both direct URLs and uploaded base64 image data URLs", async () => {
+    const dataUrl = "data:image/webp;base64,UklGRh4AAABXRUJQ";
+    mockGetSubmissions.mockResolvedValue([
+      {
+        id: "sub-caption-url",
+        title: "Caption + URL",
+        text: "Weekly roast:\nhttps://i.imgur.com/meme.png",
+        authorUid: "u1",
+        authorName: "Trevor",
+        season: 2026,
+        week: 14,
+        leagueId: "l1",
+        createdAt: {} as any,
+      },
+      {
+        id: "sub-caption-upload",
+        title: "Caption + Upload",
+        text: `Screenshot attached\n${dataUrl}`,
+        authorUid: "u2",
+        authorName: "Anonymous",
+        season: 2026,
+        week: 14,
+        leagueId: "l1",
+        createdAt: {} as any,
+      },
+    ]);
+
+    renderList();
+
+    expect(await screen.findByText("Weekly roast:")).toBeInTheDocument();
+    expect(screen.getByAltText("Caption + URL")).toHaveAttribute(
+      "src",
+      "https://i.imgur.com/meme.png"
+    );
+    expect(screen.getByText("Screenshot attached")).toBeInTheDocument();
+    expect(screen.getByAltText("Caption + Upload")).toHaveAttribute("src", dataUrl);
+  });
 });
