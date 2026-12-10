@@ -69,6 +69,10 @@ export interface UserDoc {
   espnLeagueIds?: string[];
   /** Newsletters the user follows — drives the "Your Newsletters" landing (#108). */
   subscribedNewsletterIds?: string[];
+  /** Newsletter or league IDs the user chose to hide from their unified news feed. */
+  hiddenFeedSourceIds?: string[];
+  /** User-preferred display order of feed source IDs in the filter bar. */
+  feedSourceOrder?: string[];
 }
 
 /**

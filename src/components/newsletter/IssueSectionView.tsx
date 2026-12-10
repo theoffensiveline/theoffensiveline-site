@@ -16,6 +16,7 @@ import type { IssueSection } from "../../types/firestore";
 const AuthoredBlock = styled.div`
   margin: 24px 0;
   padding: 0 8px;
+  scroll-margin-top: 80px;
 `;
 
 interface IssueSectionViewProps {
@@ -37,7 +38,7 @@ export function IssueSectionView({
 }: IssueSectionViewProps): React.ReactElement | null {
   if (section.type === "editor-text") {
     return (
-      <AuthoredBlock>
+      <AuthoredBlock id={section.id}>
         {section.title && <ArticleSubheader>{section.title}</ArticleSubheader>}
         <RichTextView content={section.body} />
       </AuthoredBlock>

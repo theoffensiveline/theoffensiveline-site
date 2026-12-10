@@ -17,6 +17,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import styled from "styled-components";
+import { ArrowLeft, ArrowUpDown, Calendar, Eye, MoreHorizontal, Trash2 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Timestamp } from "firebase/firestore";
 import { useAuth } from "../contexts/AuthContext";
@@ -55,6 +56,137 @@ import { IssuePage, Centered } from "../components/newsletter/pageStyles";
 /* ------------------------------------------------------------------ */
 /*  Styled                                                             */
 /* ------------------------------------------------------------------ */
+
+const StickyTopBar = styled.div`
+  position: sticky;
+  top: 64px;
+  z-index: 20;
+  background: ${({ theme }: any) => theme.background};
+  border-bottom: 1px solid ${({ theme }: any) => theme.neutral3}33;
+  padding: 8px 0;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+`;
+
+const TopBarGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+`;
+
+const QuietBarBtn = styled.button<{ $active?: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: ${({ theme, $active }: any) => ($active ? `${theme.newsBlue}1a` : "none")};
+  border: 1px solid ${({ theme, $active }: any) => ($active ? theme.newsBlue : "transparent")};
+  color: ${({ theme, $active }: any) => ($active ? theme.newsBlue : theme.text)};
+  opacity: ${({ $active }) => ($active ? 1 : 0.72)};
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+
+  &:hover:not(:disabled) {
+    opacity: 1;
+    color: ${({ theme }: any) => theme.newsBlue};
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+`;
+
+const OverflowWrap = styled.div`
+  position: relative;
+`;
+
+const OverflowMenu = styled.div`
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 190px;
+  background: ${({ theme }: any) => theme.componentBackground};
+  border: 1px solid ${({ theme }: any) => theme.neutral3}44;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+`;
+
+const OverflowItem = styled.button<{ $danger?: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: ${({ theme, $danger }: any) => ($danger ? theme.closeLossRed : theme.text)};
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ theme }: any) => theme.background};
+  }
+`;
+
+const BuilderMasthead = styled(NewsletterTitle)`
+  margin: 4px 0 8px;
+  font-size: 32px;
+  line-height: 1.15;
+`;
+
+const ReorderBanner = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: ${({ theme }: any) => theme.newsBlue}15;
+  border: 1px solid ${({ theme }: any) => theme.newsBlue}55;
+  font-size: 12.5px;
+  color: ${({ theme }: any) => theme.text};
+`;
+
+const CompactSectionRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: ${({ theme }: any) => theme.componentBackground};
+  border: 1px solid ${({ theme }: any) => theme.neutral3}44;
+`;
+
+const CompactTitle = styled.span`
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: ${({ theme }: any) => theme.text};
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+`;
 
 const ControlsBar = styled.div`
   display: flex;
@@ -306,6 +438,21 @@ function IssueBuilder(): React.ReactElement {
   const [issueTitle, setIssueTitle] = useState("");
   const [sortWeek, setSortWeek] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [reorderMode, setReorderMode] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+        setConfirmingDelete(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [moreMenuOpen]);
   const [status, setStatus] = useState<"draft" | "published">("draft");
   // Lazy schedule (#schedule): draft + future scheduledPublishAt goes live
   // on its own; past it, the issue reads as published everywhere.
@@ -753,8 +900,8 @@ function IssueBuilder(): React.ReactElement {
       <Centered>
         Only this newsletter's editors can use the builder.
         <div style={{ marginTop: 12 }}>
-          <SubtleButton onClick={() => navigate(`/n/${newsletterId}`)}>
-            Back to newsletter
+          <SubtleButton onClick={() => navigate(`/?source=${newsletterId}`)}>
+            Back to feed
           </SubtleButton>
         </div>
       </Centered>
@@ -797,125 +944,200 @@ function IssueBuilder(): React.ReactElement {
   return (
     <IssuePage>
       <NewsletterContainer>
-        <NewsletterTitle>{newsletter.name}</NewsletterTitle>
+        <StickyTopBar>
+          <TopBarGroup>
+            <QuietBarBtn type="button" onClick={() => navigate(`/?source=${newsletterId}`)}>
+              <ArrowLeft size={14} />
+              Feed
+            </QuietBarBtn>
 
-        <ControlsBar>
-          <SubtleButton onClick={() => navigate(`/n/${newsletterId}`)}>
-            ← Back to newsletter
-          </SubtleButton>
-        </ControlsBar>
-
-        <ControlsBar>
-          <SelectControl
-            value={adhocId ? `a:${adhocId}` : week !== null ? `w:${week}` : ""}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === "new-adhoc") {
-                if (season !== undefined) setAdhocId(adhocIssueId(season));
-              } else if (v.startsWith("a:")) {
-                setAdhocId(v.slice(2));
-              } else if (v.startsWith("w:")) {
-                setAdhocId(null);
-                setWeek(Number(v.slice(2)));
-              }
-            }}
-          >
-            {adhocId === null && week === null && <option value="">Select an issue…</option>}
-            {/* A just-created special issue isn't in allIssues until first save */}
-            {adhocId !== null && !adhocIssues.some((i) => i.id === adhocId) && (
-              <option value={`a:${adhocId}`}>New special issue</option>
-            )}
-            {adhocIssues.map((i) => (
-              <option key={i.id} value={`a:${i.id}`}>
-                {i.title || "Special issue"}
-                {isIssueLive(i)
-                  ? " · published"
-                  : isIssueScheduled(i)
-                    ? " · scheduled"
-                    : " · draft"}
-              </option>
-            ))}
-            {completedWeeksDesc.map((w) => {
-              const existing =
-                season !== undefined ? issuesById.get(issueDocId(season, w)) : undefined;
-              const marker = existing
-                ? isIssueLive(existing)
-                  ? " · published"
-                  : isIssueScheduled(existing)
-                    ? " · scheduled"
-                    : " · draft"
-                : "";
-              return (
-                <option key={w} value={`w:${w}`}>
-                  Week {w}
-                  {marker}
+            <SelectControl
+              aria-label="Select issue"
+              value={adhocId ? `a:${adhocId}` : week !== null ? `w:${week}` : ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                setReorderMode(false);
+                if (v === "new-adhoc") {
+                  if (season !== undefined) setAdhocId(adhocIssueId(season));
+                } else if (v.startsWith("a:")) {
+                  setAdhocId(v.slice(2));
+                } else if (v.startsWith("w:")) {
+                  setAdhocId(null);
+                  setWeek(Number(v.slice(2)));
+                }
+              }}
+            >
+              {adhocId === null && week === null && <option value="">Select an issue…</option>}
+              {/* A just-created special issue isn't in allIssues until first save */}
+              {adhocId !== null && !adhocIssues.some((i) => i.id === adhocId) && (
+                <option value={`a:${adhocId}`}>New special issue</option>
+              )}
+              {adhocIssues.map((i) => (
+                <option key={i.id} value={`a:${i.id}`}>
+                  {i.title || "Special issue"}
+                  {isIssueLive(i)
+                    ? " · published"
+                    : isIssueScheduled(i)
+                      ? " · scheduled"
+                      : " · draft"}
                 </option>
-              );
-            })}
-            <option value="new-adhoc">+ New special issue</option>
-          </SelectControl>
+              ))}
+              {completedWeeksDesc.map((w) => {
+                const existing =
+                  season !== undefined ? issuesById.get(issueDocId(season, w)) : undefined;
+                const marker = existing
+                  ? isIssueLive(existing)
+                    ? " · published"
+                    : isIssueScheduled(existing)
+                      ? " · scheduled"
+                      : " · draft"
+                  : "";
+                return (
+                  <option key={w} value={`w:${w}`}>
+                    Week {w}
+                    {marker}
+                  </option>
+                );
+              })}
+              <option value="new-adhoc">+ New special issue</option>
+            </SelectControl>
+          </TopBarGroup>
 
-          {editable ? (
-            <>
+          <TopBarGroup>
+            <SaveState>
+              {saveState === "saving" && "Saving…"}
+              {saveState === "saved" && "Saved ✓"}
+            </SaveState>
+            {saveState === "error" && (
+              <>
+                <ErrorNote>Save failed</ErrorNote>
+                <QuietBarBtn type="button" onClick={retrySave}>
+                  Retry
+                </QuietBarBtn>
+              </>
+            )}
+
+            {editable && sections && sections.length > 1 && (
+              <QuietBarBtn
+                type="button"
+                $active={reorderMode}
+                onClick={() => setReorderMode((v) => !v)}
+                title="Collapse sections for quick reordering"
+              >
+                <ArrowUpDown size={13} />
+                {reorderMode ? "Done" : "Reorder"}
+              </QuietBarBtn>
+            )}
+
+            {docId !== null && (
+              <QuietBarBtn
+                type="button"
+                onClick={() =>
+                  navigate(`/n/${newsletterId}/issue/${docId}`, {
+                    state: { fromFeed: `/?source=${newsletterId}` },
+                  })
+                }
+                title="Preview as reader"
+              >
+                <Eye size={14} />
+                Preview
+              </QuietBarBtn>
+            )}
+
+            {editable ? (
               <PublishButton onClick={publish} disabled={!sections || saveState === "saving"}>
                 {isScheduled ? "Publish now" : "Publish"}
               </PublishButton>
-              {/* Scheduling is weekly-only — ad-hoc issues have no submission
-                  window to open, which is the feature's whole point. */}
-              {!adhocId && (
-                <SubtleButton
-                  onClick={() => {
-                    setScheduleInput(
-                      toLocalDateTimeInput(
-                        scheduledAt?.toDate() ?? new Date(Date.now() + 24 * 60 * 60 * 1000)
-                      )
-                    );
-                    setSchedulePickerOpen((v) => !v);
-                  }}
-                >
-                  {isScheduled ? "Reschedule" : "Schedule…"}
-                </SubtleButton>
-              )}
-              {isScheduled && <SubtleButton onClick={unpublish}>Cancel schedule</SubtleButton>}
-            </>
-          ) : (
-            <SubtleButton onClick={unpublish}>Revert to draft</SubtleButton>
-          )}
-
-          {docId !== null && (
-            <ShareButton
-              url={`${window.location.origin}/n/${newsletterId}/issue/${docId}`}
-              title={`${newsletter.name} – ${
-                issueTitle || (adhocId ? "Special issue" : `Week ${week}`)
-              }`}
-            />
-          )}
-
-          {editable &&
-            sections !== null &&
-            liveRef.current.docExists &&
-            (confirmingDelete ? (
-              <>
-                <SubtleButton
-                  onClick={deleteDraft}
-                  style={{ borderColor: "#bc293d", color: "#bc293d" }}
-                >
-                  Really delete?
-                </SubtleButton>
-                <SubtleButton onClick={() => setConfirmingDelete(false)}>Cancel</SubtleButton>
-              </>
             ) : (
-              <SubtleButton onClick={() => setConfirmingDelete(true)}>Delete draft</SubtleButton>
-            ))}
+              <SubtleButton onClick={unpublish}>Revert to draft</SubtleButton>
+            )}
 
-          <SaveState>
-            {saveState === "saving" && "Saving…"}
-            {saveState === "saved" && "Saved"}
-          </SaveState>
-          {saveState === "error" && <ErrorNote>Save failed</ErrorNote>}
-          {saveState === "error" && <SubtleButton onClick={retrySave}>Retry</SubtleButton>}
-          {deleteError && <ErrorNote>Delete failed — try again.</ErrorNote>}
-        </ControlsBar>
+            <OverflowWrap ref={moreMenuRef}>
+              <QuietBarBtn
+                type="button"
+                aria-label="More actions"
+                onClick={() => {
+                  setMoreMenuOpen((v) => !v);
+                  setConfirmingDelete(false);
+                }}
+              >
+                <MoreHorizontal size={16} />
+              </QuietBarBtn>
+
+              {moreMenuOpen && (
+                <OverflowMenu>
+                  {editable && !adhocId && (
+                    <OverflowItem
+                      type="button"
+                      onClick={() => {
+                        setScheduleInput(
+                          toLocalDateTimeInput(
+                            scheduledAt?.toDate() ?? new Date(Date.now() + 24 * 60 * 60 * 1000)
+                          )
+                        );
+                        setSchedulePickerOpen((v) => !v);
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      <Calendar size={14} />
+                      {isScheduled ? "Reschedule…" : "Schedule publish…"}
+                    </OverflowItem>
+                  )}
+
+                  {editable && isScheduled && (
+                    <OverflowItem
+                      type="button"
+                      onClick={() => {
+                        unpublish();
+                        setMoreMenuOpen(false);
+                      }}
+                    >
+                      <Calendar size={14} />
+                      Cancel schedule
+                    </OverflowItem>
+                  )}
+
+                  {docId !== null && (
+                    <div style={{ padding: "4px 6px" }}>
+                      <ShareButton
+                        minimal
+                        url={`${window.location.origin}/n/${newsletterId}/issue/${docId}`}
+                        title={`${newsletter.name} – ${
+                          issueTitle || (adhocId ? "Special issue" : `Week ${week}`)
+                        }`}
+                      />
+                    </div>
+                  )}
+
+                  {editable &&
+                    sections !== null &&
+                    liveRef.current.docExists &&
+                    (confirmingDelete ? (
+                      <OverflowItem
+                        type="button"
+                        $danger
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          deleteDraft();
+                        }}
+                      >
+                        <Trash2 size={14} />
+                        Click again to delete
+                      </OverflowItem>
+                    ) : (
+                      <OverflowItem type="button" $danger onClick={() => setConfirmingDelete(true)}>
+                        <Trash2 size={14} />
+                        Delete draft
+                      </OverflowItem>
+                    ))}
+                </OverflowMenu>
+              )}
+            </OverflowWrap>
+          </TopBarGroup>
+        </StickyTopBar>
+
+        <BuilderMasthead>{newsletter.name}</BuilderMasthead>
+        {deleteError && <ErrorNote>Delete failed — try again.</ErrorNote>}
 
         {schedulePickerOpen && editable && !adhocId && (
           <ControlsBar>
@@ -1010,23 +1232,30 @@ function IssueBuilder(): React.ReactElement {
           <Centered>Loading issue…</Centered>
         ) : (
           <>
-            {sections.map((section, index) => (
-              <SectionFrame key={section.id}>
-                <SectionToolbar>
-                  <SectionChip>
-                    {section.type === "editor-text"
+            {reorderMode && editable ? (
+              <>
+                <ReorderBanner>
+                  <span>Reorder mode — sections are collapsed for quick sorting.</span>
+                  <QuietBarBtn type="button" $active onClick={() => setReorderMode(false)}>
+                    Done reordering
+                  </QuietBarBtn>
+                </ReorderBanner>
+                {sections.map((section, index) => {
+                  const chip =
+                    section.type === "editor-text"
                       ? "Commentary"
                       : section.type === "matchup"
-                        ? `Matchup ${section.matchupId ?? ""}`
-                        : (SECTION_REGISTRY[section.type]?.label ?? section.type)}
-                  </SectionChip>
-                  {editable && (
-                    <>
+                        ? `Matchup ${section.matchupId ?? ""}`.trim()
+                        : (SECTION_REGISTRY[section.type]?.label ?? section.type);
+                  const customHeading = section.title?.trim();
+                  return (
+                    <CompactSectionRow key={section.id}>
+                      <SectionChip>{chip}</SectionChip>
+                      <CompactTitle>{customHeading || chip}</CompactTitle>
                       <IconButton
                         onClick={() => move(index, -1)}
                         disabled={index === 0}
                         aria-label="Move section up"
-                        title="Move section up"
                       >
                         ↑
                       </IconButton>
@@ -1034,94 +1263,130 @@ function IssueBuilder(): React.ReactElement {
                         onClick={() => move(index, 1)}
                         disabled={index === sections.length - 1}
                         aria-label="Move section down"
-                        title="Move section down"
                       >
                         ↓
                       </IconButton>
-                      <IconButton
-                        onClick={() => addTextAfter(index)}
-                        aria-label="Insert commentary section below"
-                        title="Insert commentary section below"
-                      >
-                        + text
-                      </IconButton>
-                      {section.type === "playoff-picture" && (
-                        <IconButton
-                          onClick={() => toggleWpOdds(section.id)}
-                          aria-label="Toggle WP odds column"
-                          title={
-                            section.wpOdds === undefined
-                              ? "Add a manually-edited WP playoff odds column"
-                              : "Remove the WP playoff odds column (values are lost)"
-                          }
-                        >
-                          {section.wpOdds === undefined ? "+ WP odds" : "− WP odds"}
-                        </IconButton>
-                      )}
-                      <IconButton
-                        onClick={() => remove(index)}
-                        aria-label="Remove section"
-                        title="Remove section"
-                      >
+                      <IconButton onClick={() => remove(index)} aria-label="Remove section">
                         ✕
                       </IconButton>
-                    </>
-                  )}
-                </SectionToolbar>
+                    </CompactSectionRow>
+                  );
+                })}
+              </>
+            ) : (
+              sections.map((section, index) => (
+                <SectionFrame key={section.id}>
+                  <SectionToolbar>
+                    <SectionChip>
+                      {section.type === "editor-text"
+                        ? "Commentary"
+                        : section.type === "matchup"
+                          ? `Matchup ${section.matchupId ?? ""}`
+                          : (SECTION_REGISTRY[section.type]?.label ?? section.type)}
+                    </SectionChip>
+                    {editable && (
+                      <>
+                        <IconButton
+                          onClick={() => move(index, -1)}
+                          disabled={index === 0}
+                          aria-label="Move section up"
+                          title="Move section up"
+                        >
+                          ↑
+                        </IconButton>
+                        <IconButton
+                          onClick={() => move(index, 1)}
+                          disabled={index === sections.length - 1}
+                          aria-label="Move section down"
+                          title="Move section down"
+                        >
+                          ↓
+                        </IconButton>
+                        <IconButton
+                          onClick={() => addTextAfter(index)}
+                          aria-label="Insert commentary section below"
+                          title="Insert commentary section below"
+                        >
+                          + text
+                        </IconButton>
+                        {section.type === "playoff-picture" && (
+                          <IconButton
+                            onClick={() => toggleWpOdds(section.id)}
+                            aria-label="Toggle WP odds column"
+                            title={
+                              section.wpOdds === undefined
+                                ? "Add a manually-edited WP playoff odds column"
+                                : "Remove the WP playoff odds column (values are lost)"
+                            }
+                          >
+                            {section.wpOdds === undefined ? "+ WP odds" : "− WP odds"}
+                          </IconButton>
+                        )}
+                        <IconButton
+                          onClick={() => remove(index)}
+                          aria-label="Remove section"
+                          title="Remove section"
+                        >
+                          ✕
+                        </IconButton>
+                      </>
+                    )}
+                  </SectionToolbar>
 
-                {section.type === "editor-text" ? (
-                  <>
-                    <TitleInput
-                      type="text"
-                      placeholder="Section heading (optional)"
-                      value={section.title ?? ""}
-                      disabled={!editable}
-                      onChange={(e) => patchSection(section.id, { title: e.target.value })}
-                    />
-                    <RichTextEditor
-                      content={section.body}
-                      disabled={!editable}
-                      onChange={(body) => patchSection(section.id, { body })}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {section.type === "matchup" && (
+                  {section.type === "editor-text" ? (
+                    <>
                       <TitleInput
                         type="text"
-                        placeholder={matchupHeading(newsletterData, section.matchupId)}
+                        placeholder="Section heading (optional)"
                         value={section.title ?? ""}
                         disabled={!editable}
                         onChange={(e) => patchSection(section.id, { title: e.target.value })}
                       />
-                    )}
-                    {section.type === "motw-history" &&
-                      editable &&
-                      newsletterId &&
-                      week !== null &&
-                      activeLeagueId && (
-                        <MotwSeedPicker
-                          newsletterId={newsletterId}
-                          seasons={newsletter.seasons}
-                          leagueId={activeLeagueId}
-                          issueWeek={week}
+                      <RichTextEditor
+                        content={section.body}
+                        disabled={!editable}
+                        onChange={(body) => patchSection(section.id, { body })}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      {section.type === "matchup" && (
+                        <TitleInput
+                          type="text"
+                          placeholder={matchupHeading(newsletterData, section.matchupId)}
+                          value={section.title ?? ""}
+                          disabled={!editable}
+                          onChange={(e) => patchSection(section.id, { title: e.target.value })}
                         />
                       )}
-                    {week !== null && activeLeagueId && (
-                      <IssueSectionView
-                        section={section}
-                        data={newsletterData}
-                        leagueId={activeLeagueId}
-                        week={week}
-                        onPatchSection={
-                          editable ? (patch) => patchSection(section.id, patch) : undefined
-                        }
-                      />
-                    )}
-                  </>
-                )}
-              </SectionFrame>
-            ))}
+                      {section.type === "motw-history" &&
+                        editable &&
+                        newsletterId &&
+                        week !== null &&
+                        activeLeagueId && (
+                          <MotwSeedPicker
+                            newsletterId={newsletterId}
+                            seasons={newsletter.seasons}
+                            leagueId={activeLeagueId}
+                            issueWeek={week}
+                          />
+                        )}
+                      {week !== null && activeLeagueId && (
+                        <IssueSectionView
+                          section={section}
+                          data={newsletterData}
+                          leagueId={activeLeagueId}
+                          week={week}
+                          onPatchSection={
+                            editable ? (patch) => patchSection(section.id, patch) : undefined
+                          }
+                        />
+                      )}
+                    </>
+                  )}
+                </SectionFrame>
+              ))
+            )}
 
             {editable && (
               <>

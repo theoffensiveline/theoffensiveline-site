@@ -215,7 +215,7 @@ function LeagueNewsletters(): React.ReactElement {
     setCreating(true);
     setCreateError(null);
     try {
-      const newsletterName = name.trim() || `${platformLeague.name} Newsletter`;
+      const newsletterName = name.trim() || platformLeague.name;
       const id = await createNewsletter({
         name: newsletterName,
         editorUid: currentUser.uid,
@@ -277,7 +277,7 @@ function LeagueNewsletters(): React.ReactElement {
         </Hint>
         <NameInput
           type="text"
-          placeholder={platformLeague ? `${platformLeague.name} Newsletter` : "Newsletter name"}
+          placeholder={platformLeague ? platformLeague.name : "Newsletter name"}
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={80}

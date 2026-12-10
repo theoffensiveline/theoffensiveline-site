@@ -2,22 +2,27 @@ import React, { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { Check, Share } from "lucide-react";
 
-const Button = styled.button`
+const Button = styled.button<{ $minimal?: boolean }>`
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: none;
-  border: 1px solid ${({ theme }) => theme.newsBlue}66;
-  color: ${({ theme }) => theme.newsBlue};
-  border-radius: 20px;
-  padding: 6px 14px;
-  font-family: "Playfair Display", serif;
+  border: ${({ theme, $minimal }) => ($minimal ? "none" : `1px solid ${theme.newsBlue}66`)};
+  color: ${({ theme, $minimal }) => ($minimal ? theme.text : theme.newsBlue)};
+  opacity: ${({ $minimal }) => ($minimal ? 0.65 : 1)};
+  border-radius: ${({ $minimal }) => ($minimal ? "6px" : "20px")};
+  padding: ${({ $minimal }) => ($minimal ? "4px 6px" : "6px 14px")};
+  font-family: ${({ $minimal }) => ($minimal ? "inherit" : '"Playfair Display", serif')};
   font-size: 13px;
+  font-weight: ${({ $minimal }) => ($minimal ? 500 : 400)};
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
 
   &:hover {
-    opacity: 0.8;
+    opacity: 1;
+    color: ${({ theme, $minimal }) => ($minimal ? theme.newsBlue : theme.newsBlue)};
   }
 `;
 
@@ -36,9 +41,17 @@ interface ShareButtonProps {
   url?: string;
   /** Center on its own row (newsletter headers) vs. inline with other pill buttons. */
   centered?: boolean;
+  /** Quiet borderless variant for editorial top bars. */
+  minimal?: boolean;
 }
 
-export const ShareButton: React.FC<ShareButtonProps> = ({ title, text, url, centered }) => {
+export const ShareButton: React.FC<ShareButtonProps> = ({
+  title,
+  text,
+  url,
+  centered,
+  minimal,
+}) => {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -74,7 +87,7 @@ export const ShareButton: React.FC<ShareButtonProps> = ({ title, text, url, cent
   };
 
   const button = (
-    <Button type="button" onClick={handleClick} aria-label="Share this page">
+    <Button type="button" $minimal={minimal} onClick={handleClick} aria-label="Share this page">
       {copied ? <Check size={14} /> : <Share size={14} />}
       {copied ? "Link copied" : "Share"}
     </Button>

@@ -8,6 +8,7 @@
 import React, { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import styled from "styled-components";
+import { ArrowLeft } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { verifyLeagueMembership } from "../utils/leagueClaim";
@@ -23,6 +24,38 @@ import {
   SectionLabel,
   ActionButton,
 } from "../components/newsletter/pageStyles";
+
+const TopBar = styled.div`
+  width: 100%;
+  display: flex;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid ${({ theme }: any) => theme.neutral3}33;
+`;
+
+const QuietBack = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  color: ${({ theme }: any) => theme.text};
+  opacity: 0.65;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
+
+  &:hover {
+    opacity: 1;
+    color: ${({ theme }: any) => theme.newsBlue};
+  }
+`;
 
 const SubtleButton = styled.button`
   background: none;
@@ -321,8 +354,8 @@ function NewsletterSettings(): React.ReactElement {
       <PageColumn>
         Only this newsletter's editors can access settings.
         <div style={{ marginTop: 12 }}>
-          <SubtleButton onClick={() => navigate(`/n/${newsletterId}`)}>
-            Back to newsletter
+          <SubtleButton onClick={() => navigate(`/?source=${newsletterId}`)}>
+            Back to feed
           </SubtleButton>
         </div>
       </PageColumn>
@@ -331,10 +364,13 @@ function NewsletterSettings(): React.ReactElement {
 
   return (
     <PageColumn>
+      <TopBar>
+        <QuietBack type="button" onClick={() => navigate(`/?source=${newsletterId}`)}>
+          <ArrowLeft size={14} />
+          Feed
+        </QuietBack>
+      </TopBar>
       <PageTitle>{newsletter.name}</PageTitle>
-      <SubtleButton onClick={() => navigate(`/n/${newsletterId}`)}>
-        ← Back to newsletter
-      </SubtleButton>
 
       <SectionLabel>Add a Season</SectionLabel>
       <SuggestionColumn>

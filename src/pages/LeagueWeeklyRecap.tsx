@@ -1,6 +1,8 @@
 import React, { useMemo, useEffect, useState, useCallback, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import styled from "styled-components";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useCompletedWeeks } from "../hooks/useCompletedWeeks";
 import {
   AwardsGridV2,
   ArticleCaption,
@@ -105,6 +107,39 @@ const RefreshAllButton = styled.button`
   }
 `;
 
+const RecapFooter = styled.footer`
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid ${({ theme }) => theme.neutral3}33;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+`;
+
+const FooterNavBtn = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: ${({ theme }) => theme.componentBackground};
+  border: 1px solid ${({ theme }) => theme.neutral3}44;
+  color: ${({ theme }) => theme.text};
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
+
+  &:hover {
+    border-color: ${({ theme }) => theme.newsBlue};
+    color: ${({ theme }) => theme.newsBlue};
+  }
+`;
+
 // ---------------------------------------------------------------------------
 // Global error toast
 // ---------------------------------------------------------------------------
@@ -137,6 +172,18 @@ export const LeagueWeeklyRecap: React.FC = () => {
     const w = Number(week);
     return Number.isFinite(w) ? w : NaN;
   }, [week]);
+
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { completedWeeks } = useCompletedWeeks(leagueId, !!leagueId);
+  const maxCompletedWeek = completedWeeks.length > 0 ? Math.max(...completedWeeks) : parsedWeek;
+  const hasPrevWeek = Number.isFinite(parsedWeek) && parsedWeek > 1;
+  const hasNextWeek = Number.isFinite(parsedWeek) && parsedWeek < maxCompletedWeek;
+
+  const openRecapWeek = (targetWeek: number) => {
+    navigate(`/league/${leagueId}/weekly-recap/${targetWeek}`, { state: location.state });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   // Use the newsletter data hook (always called — queries are disabled when inputs invalid)
   const newsletter = useNewsletterData(leagueId, parsedWeek);
@@ -486,6 +533,28 @@ export const LeagueWeeklyRecap: React.FC = () => {
               {section.render()}
             </SectionShell>
           ))}
+
+          {(hasPrevWeek || hasNextWeek) && (
+            <RecapFooter>
+              {hasPrevWeek ? (
+                <FooterNavBtn type="button" onClick={() => openRecapWeek(parsedWeek - 1)}>
+                  <ArrowLeft size={14} />
+                  Week {parsedWeek - 1}
+                </FooterNavBtn>
+              ) : (
+                <span />
+              )}
+              <ShareButton minimal title={`The Offensive Line – Week ${parsedWeek} Recap`} />
+              {hasNextWeek ? (
+                <FooterNavBtn type="button" onClick={() => openRecapWeek(parsedWeek + 1)}>
+                  Week {parsedWeek + 1}
+                  <ArrowRight size={14} />
+                </FooterNavBtn>
+              ) : (
+                <span />
+              )}
+            </RecapFooter>
+          )}
         </NewsletterContainer>
       </MainContent>
 
