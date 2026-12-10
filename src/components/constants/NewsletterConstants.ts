@@ -28,6 +28,6 @@ export const TOGGLEABLE_FEATURES: {
   {
     feature: "submit",
     label: "Member submissions",
-    description: "Let league members send in memes, quotes, and story ideas for the newsletter.",
+    description: "Let league members send in memes or quotes for the newsletter.",
   },
 ];

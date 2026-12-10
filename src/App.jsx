@@ -126,6 +126,7 @@ const AppRoutes = () => {
       <Route path="/home/:leagueId" element={<Home />} />
       <Route path="/news" element={<News />} />
       <Route path="/submit/:leagueId" element={<Submit />} />
+      <Route path="/newsletter-submit" element={<NewsletterSubmit />} />
       <Route path="/newsletter-submit/:leagueId" element={<NewsletterSubmit />} />
       <Route path="/bylaws/:leagueId" element={<Bylaws />} />
       <Route path="/newsletter/:leagueId/:issue" element={<Newsletter />} />
