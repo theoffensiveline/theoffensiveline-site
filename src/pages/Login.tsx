@@ -8,7 +8,9 @@ const Container = styled.div`
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100vh;
+  min-height: calc(100vh - 64px);
+  padding: 24px 16px;
+  box-sizing: border-box;
   background-color: ${({ theme }) => theme.background};
   color: ${({ theme }) => theme.text};
 `;

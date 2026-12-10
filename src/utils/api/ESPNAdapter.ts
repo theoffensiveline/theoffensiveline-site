@@ -101,8 +101,10 @@ export async function getLeague(leagueId: string): Promise<League> {
       playoff_teams: 6,
       num_teams: data.settings?.size ?? data.teams?.length ?? 0,
       playoff_week_start: playoffWeekStart,
-      last_scored_leg: data.scoringPeriodId,
-      last_report: data.scoringPeriodId,
+      // ESPN's scoringPeriodId is the current in-progress/upcoming week (e.g. 14 on
+      // Thursday before Week 14 games begin), so completed weeks are scoringPeriodId - 1.
+      last_scored_leg: Math.max(0, (data.scoringPeriodId ?? 0) - 1),
+      last_report: Math.max(0, (data.scoringPeriodId ?? 0) - 1),
       best_ball: 0,
       divisions: 0,
       draft_rounds: 0,

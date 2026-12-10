@@ -9,7 +9,7 @@ import SleeperLogin from "./pages/SleeperLogin";
 import EspnLogin from "./pages/EspnLogin";
 import YahooLogin from "./pages/YahooLogin";
 import YahooCallback from "./pages/YahooCallback";
-import LeaguePicker from "./pages/LeaguePicker";
+import NewsFeed from "./pages/NewsFeed";
 import Login from "./pages/Login";
 import Home from "./pages/Home";
 import News from "./pages/News";
@@ -35,7 +35,6 @@ import OverallLeaderboard from "./components/leaderboard/OverallLeaderboard";
 import HotDogs from "./pages/hotDogTracker/HotDogTracker";
 import LLWSTracker from "./pages/llwsTracker/LLWSTracker";
 import LeagueNewsletters from "./pages/LeagueNewsletters";
-import NewsletterHome from "./pages/NewsletterHome";
 import NewsletterSettings from "./pages/NewsletterSettings";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./contexts/AuthContext";
@@ -120,8 +119,8 @@ const AppRoutes = () => {
       <Route path="/espn-login" element={<EspnLogin />} />
       <Route path="/yahoo-login" element={<YahooLogin />} />
       <Route path="/yahoo-callback" element={<YahooCallback />} />
-      <Route path="/league-picker" element={<LeaguePicker />} />
-      <Route path="/" element={<Navigate to="/league-picker" replace />} />
+      <Route path="/" element={<NewsFeed />} />
+      <Route path="/league-picker" element={<Navigate to="/" replace />} />
 
       {/* Public routes - no auth required */}
       <Route path="/home/:leagueId" element={<Home />} />
@@ -142,7 +141,7 @@ const AppRoutes = () => {
       <Route path="/league/:leagueId/hot-dogs" element={<HotDogs />} />
       <Route path="/league/:leagueId/llws" element={<LLWSTracker />} />
       <Route path="/league/:leagueId/newsletters" element={<LeagueNewsletters />} />
-      <Route path="/n/:newsletterId" element={<NewsletterHome />} />
+      <Route path="/n/:newsletterId" element={<NewsFeed />} />
       <Route path="/n/:newsletterId/settings" element={<NewsletterSettings />} />
       <Route
         path="/n/:newsletterId/builder"

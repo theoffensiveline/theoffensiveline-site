@@ -60,6 +60,10 @@ export interface UserProfile {
   sleeperUsername?: string;
   /** Newsletters the user follows — drives the "Your Newsletters" landing (#108) */
   subscribedNewsletterIds?: string[];
+  /** Newsletter or league IDs hidden from the user's unified news feed */
+  hiddenFeedSourceIds?: string[];
+  /** User-preferred display order of feed source IDs in the filter bar */
+  feedSourceOrder?: string[];
 }
 
 export const getUserProfile = async (userId: string): Promise<UserProfile | null> => {

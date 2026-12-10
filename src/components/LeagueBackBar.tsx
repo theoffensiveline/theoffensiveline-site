@@ -8,24 +8,36 @@
 import React from "react";
 import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import styled from "styled-components";
+import { ArrowLeft } from "lucide-react";
 import { getSelectedNewsletterId } from "../utils/selectedNewsletter";
 
 const Bar = styled.div`
-  padding: 10px 20px 0;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 16px 4px;
   text-align: left;
 `;
 
 const BackLink = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: none;
-  border: 1px solid ${({ theme }: any) => theme.newsBlue}66;
-  color: ${({ theme }: any) => theme.newsBlue};
-  border-radius: 20px;
-  padding: 5px 12px;
+  border: none;
+  color: ${({ theme }: any) => theme.text};
+  opacity: 0.65;
   font-size: 13px;
+  font-weight: 500;
+  padding: 4px 6px;
+  border-radius: 6px;
   cursor: pointer;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
 
   &:hover {
-    border-color: ${({ theme }: any) => theme.newsBlue};
+    opacity: 1;
+    color: ${({ theme }: any) => theme.newsBlue};
   }
 `;
 
@@ -49,29 +61,35 @@ const LEAGUE_PAGE_PATTERNS = [
 ];
 
 function LeagueBackBar(): React.ReactElement | null {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
+  const fromFeed = (state as { fromFeed?: string } | null)?.fromFeed;
 
-  // League home → back up to the selected newsletter's seasons index.
+  // League home → back to the unified feed.
   const homeMatch = matchPath("/home/:leagueId", pathname);
   if (homeMatch) {
-    const newsletterId = getSelectedNewsletterId();
-    if (!newsletterId) return null;
     return (
       <Bar>
-        <BackLink onClick={() => navigate(`/n/${newsletterId}`)}>← Back to newsletter</BackLink>
+        <BackLink type="button" onClick={() => navigate(fromFeed || "/")}>
+          <ArrowLeft size={14} />
+          Feed
+        </BackLink>
       </Bar>
     );
   }
 
-  // Any other league-keyed page → back up to that league's home.
+  // Any other league-keyed page → back to the unified feed (preserving filter if navigated from one).
   for (const pattern of LEAGUE_PAGE_PATTERNS) {
     const match = matchPath(pattern, pathname);
     if (match?.params.leagueId) {
-      const { leagueId } = match.params;
+      const newsletterId = getSelectedNewsletterId();
+      const target = fromFeed || (newsletterId ? `/?source=${newsletterId}` : "/");
       return (
         <Bar>
-          <BackLink onClick={() => navigate(`/home/${leagueId}`)}>← Back to league home</BackLink>
+          <BackLink type="button" onClick={() => navigate(target)}>
+            <ArrowLeft size={14} />
+            Feed
+          </BackLink>
         </Bar>
       );
     }
