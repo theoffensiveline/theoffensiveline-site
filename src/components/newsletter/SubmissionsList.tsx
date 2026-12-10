@@ -8,7 +8,9 @@ import { useQuery } from "@tanstack/react-query";
 import styled from "styled-components";
 import { getSubmissions } from "../../services/firestoreCrud";
 import { SubmissionContent } from "./SubmissionContent";
+import { ReactionBar } from "./ReactionBar";
 import { ArticleSubheader } from "../newsletters/newsStyles";
+import { submissionReactionTargetId, type AggregatedReaction } from "../../utils/reactionUtils";
 
 const Wrapper = styled.div`
   margin-top: 32px;
@@ -33,14 +35,26 @@ const SubmissionAuthor = styled.div`
   margin-top: 8px;
 `;
 
+const EMPTY_REACTIONS: AggregatedReaction[] = [];
+
+export interface SubmissionsReactionContext {
+  bySection: Map<string, AggregatedReaction[]>;
+  currentUid: string | null;
+  isSignedIn: boolean;
+  onToggle: (sectionId: string, emoji: string) => void;
+  onSignIn: () => Promise<void>;
+}
+
 interface SubmissionsListProps {
   newsletterId: string;
   issueId: string;
+  reactions?: SubmissionsReactionContext;
 }
 
 export function SubmissionsList({
   newsletterId,
   issueId,
+  reactions,
 }: SubmissionsListProps): React.ReactElement | null {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["submissions", newsletterId, issueId],
@@ -52,13 +66,27 @@ export function SubmissionsList({
   return (
     <Wrapper>
       <ArticleSubheader>Reader Submissions</ArticleSubheader>
-      {data.map((s) => (
-        <SubmissionCard key={s.id}>
-          {s.title && <SubmissionTitle>{s.title}</SubmissionTitle>}
-          <SubmissionContent text={s.text} title={s.title} />
-          <SubmissionAuthor>— {s.authorName}</SubmissionAuthor>
-        </SubmissionCard>
-      ))}
+      {data.map((s) => {
+        const targetId = submissionReactionTargetId(s.id);
+        return (
+          <SubmissionCard key={s.id}>
+            {s.title && <SubmissionTitle>{s.title}</SubmissionTitle>}
+            <SubmissionContent text={s.text} title={s.title} />
+            <SubmissionAuthor>— {s.authorName}</SubmissionAuthor>
+            {reactions && (
+              <ReactionBar
+                compact
+                sectionId={targetId}
+                reactions={reactions.bySection.get(targetId) ?? EMPTY_REACTIONS}
+                currentUid={reactions.currentUid}
+                isSignedIn={reactions.isSignedIn}
+                onToggle={reactions.onToggle}
+                onSignIn={reactions.onSignIn}
+              />
+            )}
+          </SubmissionCard>
+        );
+      })}
     </Wrapper>
   );
 }

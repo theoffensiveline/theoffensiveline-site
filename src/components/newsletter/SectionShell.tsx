@@ -23,6 +23,8 @@ interface SectionShellProps {
   lastUpdated?: Date;
   /** Called when the inner error boundary catches a render error */
   onBoundaryError?: (error: Error, sectionKey: string) => void;
+  /** Optional footer rendered below section content once loaded (e.g. reactions). */
+  footer?: React.ReactNode;
 }
 
 const SectionContainer = styled.section`
@@ -164,6 +166,7 @@ const SectionShellInner: React.FC<SectionShellProps> = ({
   week,
   lastUpdated,
   onBoundaryError,
+  footer,
 }) => {
   const [loadingStartTime, setLoadingStartTime] = useState<number | null>(null);
   const [showContent, setShowContent] = useState(false);
@@ -261,15 +264,18 @@ const SectionShellInner: React.FC<SectionShellProps> = ({
       )}
 
       {status === "success" && showContent && (
-        <NewsletterErrorBoundary
-          sectionKey={sectionKey ?? id ?? title ?? "section"}
-          leagueId={leagueId}
-          week={week}
-          resetKeys={resetKeys}
-          onError={onBoundaryError}
-        >
-          <ContentWrapper>{children}</ContentWrapper>
-        </NewsletterErrorBoundary>
+        <>
+          <NewsletterErrorBoundary
+            sectionKey={sectionKey ?? id ?? title ?? "section"}
+            leagueId={leagueId}
+            week={week}
+            resetKeys={resetKeys}
+            onError={onBoundaryError}
+          >
+            <ContentWrapper>{children}</ContentWrapper>
+          </NewsletterErrorBoundary>
+          {footer}
+        </>
       )}
     </SectionContainer>
   );
