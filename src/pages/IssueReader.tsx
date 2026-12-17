@@ -17,6 +17,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useNewsletterDoc } from "../hooks/useNewsletterDoc";
 import { useNewsletterData } from "../hooks/useNewsletterData";
 import { useIssueReactions } from "../hooks/useIssueReactions";
+import { useShareUrl } from "../hooks/useShareUrl";
 import { getAllIssues, getIssue } from "../services/firestoreCrud";
 import { isIssueLive, isIssueScheduled, formatScheduleTime } from "../utils/issueSchedule";
 import { setSelectedNewsletter } from "../utils/selectedNewsletter";
@@ -231,6 +232,16 @@ function IssueReader(): React.ReactElement {
   const live = issue ? isIssueLive(issue) : false;
   const scheduled = issue ? isIssueScheduled(issue) : false;
   const issueReactions = useIssueReactions(newsletterId, issueId, live);
+  const shareUrl = useShareUrl(newsletterId, issueId);
+
+  useEffect(() => {
+    if (!newsletter || !issue || (!live && !isEditor)) return;
+    const label = issue.title || (issue.week !== null ? `Week ${issue.week}` : "Special issue");
+    document.title = `${label} · ${newsletter.name} — The Offensive Line`;
+    return () => {
+      document.title = "The Offensive Line";
+    };
+  }, [newsletter, issue, live, isEditor]);
 
   const submissionsReactions = useMemo(
     () =>
@@ -358,6 +369,7 @@ function IssueReader(): React.ReactElement {
             )}
             <ShareButton
               minimal
+              url={shareUrl}
               title={`${newsletter.name} – ${issue.title || (issue.week !== null ? `Week ${issue.week}` : "Special issue")}`}
             />
           </TopBarActions>
@@ -434,6 +446,7 @@ function IssueReader(): React.ReactElement {
 
           <ShareButton
             minimal
+            url={shareUrl}
             title={`${newsletter.name} – ${issue.title || (issue.week !== null ? `Week ${issue.week}` : "Special issue")}`}
           />
 

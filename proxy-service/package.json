@@ -4,9 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "vercel dev",
-    "deploy": "cd .. && vercel deploy --prod"
+    "deploy": "cd .. && vercel deploy --prod",
+    "test": "node --test __tests__/*.test.js"
   },
   "dependencies": {
+    "@vercel/og": "^1.2.0",
     "axios": "^1.9.0"
   },
   "devDependencies": {

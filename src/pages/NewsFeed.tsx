@@ -5,6 +5,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useFeedItems, useFeedSources, type FeedItem, type FeedSource } from "../hooks/useFeedData";
 import { useNewsletterDoc } from "../hooks/useNewsletterDoc";
 import { useSurvivorNudges } from "../hooks/useSurvivorNudges";
+import { useShareUrl } from "../hooks/useShareUrl";
 import { getPlatform } from "../utils/api/platform";
 import { getSeedFeatures } from "../components/constants/LeagueConstants";
 import { getEspnCredentials } from "../utils/espnCredentials";
@@ -13,6 +14,7 @@ import { setSelectedLeague, setSelectedNewsletter } from "../utils/selectedNewsl
 import { getFeedSubmitAction } from "../utils/newsletterSubmitHelpers";
 import AddNewsletterModal from "../components/feed/AddNewsletterModal";
 import LeagueAvatar from "../components/shared/LeagueAvatar";
+import ShareButton from "../components/newsletter/ShareButton";
 import type { LeagueFeature } from "../types/firestore";
 
 /* ------------------------------------------------------------------ */
@@ -380,18 +382,37 @@ const FeedList = styled.div`
 `;
 
 const FeedCard = styled.article`
+  position: relative;
+  overflow: hidden;
   background: ${({ theme }: any) => theme.componentBackground};
-  border: 1px solid ${({ theme }: any) => theme.neutral3}33;
+  border: 1.5px solid ${({ theme }: any) => theme.text}28;
   border-radius: 12px;
-  padding: 16px 18px;
+  padding: 20px 18px 16px;
+  box-shadow: 3px 3px 0 ${({ theme }: any) => theme.text}14;
   cursor: pointer;
   transition:
     border-color 0.15s ease,
+    box-shadow 0.15s ease,
     transform 0.12s ease;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(
+      90deg,
+      ${({ theme }: any) => theme.newsRed} 0%,
+      ${({ theme }: any) => theme.newsBlue} 100%
+    );
+  }
 
   &:hover {
     border-color: ${({ theme }: any) => theme.newsBlue};
-    transform: translateY(-1px);
+    box-shadow: 4px 4px 0 ${({ theme }: any) => theme.newsBlue}2e;
+    transform: translateY(-2px);
   }
 `;
 
@@ -399,7 +420,9 @@ const CardTopRow = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid ${({ theme }: any) => theme.text}1f;
   font-size: 12px;
   color: ${({ theme }: any) => theme.text};
 `;
@@ -413,30 +436,50 @@ const UnreadDot = styled.span`
 `;
 
 const SourceLabel = styled.span`
-  font-weight: 600;
-  opacity: 0.85;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  opacity: 0.88;
 `;
 
 const MetaMuted = styled.span`
   opacity: 0.55;
 `;
 
-const Badge = styled.span`
+const Badge = styled.span<{ $variant?: "edition" | "muted" }>`
   margin-left: auto;
-  font-size: 11px;
+  font-size: 10.5px;
   padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid ${({ theme }: any) => theme.neutral3}55;
-  color: ${({ theme }: any) => theme.text};
-  opacity: 0.7;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  ${({ theme, $variant }: any) =>
+    $variant === "edition"
+      ? `
+    background: ${theme.newsRed};
+    color: #ffffff;
+    border: 1.5px solid ${theme.text}cc;
+    box-shadow: 2px 2px 0 ${theme.text}55;
+    font-weight: 800;
+    transform: rotate(-1.5deg);
+    opacity: 1;
+  `
+      : `
+    border: 1px solid ${theme.neutral3}66;
+    color: ${theme.text};
+    font-weight: 600;
+    opacity: 0.7;
+  `}
 `;
 
 const CardTitle = styled.h3`
   margin: 0 0 4px;
-  font-size: 17px;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 800;
   color: ${({ theme }: any) => theme.text};
-  line-height: 1.3;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
 `;
 
 const CardSubtitle = styled.div`
@@ -446,10 +489,18 @@ const CardSubtitle = styled.div`
 `;
 
 const CardSnippet = styled.p`
-  margin: 6px 0 0;
+  margin: 8px 0 0;
+  padding-left: 11px;
+  border-left: 3px solid transparent;
+  border-image: linear-gradient(
+      180deg,
+      ${({ theme }: any) => theme.newsRed} 0%,
+      ${({ theme }: any) => theme.newsBlue} 100%
+    )
+    1;
   font-size: 13.5px;
   color: ${({ theme }: any) => theme.text};
-  opacity: 0.72;
+  opacity: 0.8;
   line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -597,6 +648,16 @@ const NewsFeed: React.FC = () => {
       selectedSourceId ? (effectiveSources.find((s) => s.id === selectedSourceId) ?? null) : null,
     [effectiveSources, selectedSourceId]
   );
+
+  const newsletterShareUrl = useShareUrl(routeNewsletterId);
+
+  useEffect(() => {
+    if (!routeNewsletterId || !activeSource) return;
+    document.title = `${activeSource.name} — The Offensive Line`;
+    return () => {
+      document.title = "The Offensive Line";
+    };
+  }, [routeNewsletterId, activeSource]);
 
   const activeLeagueId =
     activeSource && selectedSeasonLeagueId ? selectedSeasonLeagueId : activeSource?.leagueId;
@@ -876,6 +937,11 @@ const NewsFeed: React.FC = () => {
               )}
             </div>
             <SharedActions>
+              <ShareButton
+                minimal
+                title={activeSource.name}
+                url={newsletterShareUrl ?? `${window.location.origin}/n/${routeNewsletterId}`}
+              />
               <UtilityChip onClick={() => navigate("/")}>← All feeds</UtilityChip>
               {currentUser && !activeSource.isEditor && (
                 <BannerBtn
@@ -1060,7 +1126,13 @@ const NewsFeed: React.FC = () => {
                       )}
                       <SourceLabel>{item.sourceName}</SourceLabel>
                       {relDate && <MetaMuted>· {relDate}</MetaMuted>}
-                      {item.badge && <Badge>{item.badge}</Badge>}
+                      {item.kind === "issue" ? (
+                        <Badge $variant="edition">
+                          {item.week != null ? `Week ${item.week}` : "Special"}
+                        </Badge>
+                      ) : (
+                        item.badge && <Badge>{item.badge}</Badge>
+                      )}
                     </CardTopRow>
                     <CardTitle>{item.title}</CardTitle>
                     {item.subtitle && <CardSubtitle>{item.subtitle}</CardSubtitle>}

@@ -1,4 +1,19 @@
 {
+  "functions": {
+    "api/og-image.js": {
+      "includeFiles": "assets/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/s/:newsletterId/:issueId",
+      "destination": "/api/share?n=:newsletterId&i=:issueId"
+    },
+    {
+      "source": "/s/:newsletterId",
+      "destination": "/api/share?n=:newsletterId"
+    }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",
@@ -9,7 +24,7 @@
         },
         {
           "key": "Access-Control-Allow-Methods",
-          "value": "POST, OPTIONS"
+          "value": "GET, POST, OPTIONS, HEAD"
         },
         {
           "key": "Access-Control-Allow-Headers",

@@ -24,6 +24,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useNewsletterDoc } from "../hooks/useNewsletterDoc";
 import { useNewsletterData } from "../hooks/useNewsletterData";
 import { useCompletedWeeks } from "../hooks/useCompletedWeeks";
+import { useShareUrl } from "../hooks/useShareUrl";
 import {
   getIssue,
   setIssue,
@@ -430,6 +431,7 @@ function IssueBuilder(): React.ReactElement {
     queryFn: () => getIssue(newsletterId!, docId!),
     enabled: !!newsletterId && !!docId,
   });
+  const shareUrl = useShareUrl(newsletterId, docId ?? undefined);
 
   const [sections, setSections] = useState<IssueSection[] | null>(null);
   // True between prefilling a fresh weekly issue and starters data resolving:
@@ -1101,7 +1103,9 @@ function IssueBuilder(): React.ReactElement {
                     <div style={{ padding: "4px 6px" }}>
                       <ShareButton
                         minimal
-                        url={`${window.location.origin}/n/${newsletterId}/issue/${docId}`}
+                        url={
+                          shareUrl ?? `${window.location.origin}/n/${newsletterId}/issue/${docId}`
+                        }
                         title={`${newsletter.name} – ${
                           issueTitle || (adhocId ? "Special issue" : `Week ${week}`)
                         }`}
