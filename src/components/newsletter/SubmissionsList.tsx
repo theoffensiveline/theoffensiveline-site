@@ -6,7 +6,7 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import styled from "styled-components";
-import { getSubmissions } from "../../services/firestoreCrud";
+import { getSubmissions, sortSubmissions } from "../../services/firestoreCrud";
 import { SubmissionContent } from "./SubmissionContent";
 import { ReactionBar } from "./ReactionBar";
 import { ArticleSubheader } from "../newsletters/newsStyles";
@@ -61,12 +61,15 @@ export function SubmissionsList({
     queryFn: () => getSubmissions(newsletterId, issueId),
   });
 
-  if (isLoading || isError || !data || data.length === 0) return null;
+  if (isLoading || isError || !data) return null;
+
+  const visible = sortSubmissions(data.filter((s) => !s.hidden));
+  if (visible.length === 0) return null;
 
   return (
     <Wrapper>
       <ArticleSubheader>Reader Submissions</ArticleSubheader>
-      {data.map((s) => {
+      {visible.map((s) => {
         const targetId = submissionReactionTargetId(s.id);
         return (
           <SubmissionCard key={s.id}>

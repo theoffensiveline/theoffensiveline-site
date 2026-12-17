@@ -3,6 +3,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isNewsletterEditor(nlId) {
+      return request.auth != null
+        && (get(/databases/$(database)/documents/newsletters/$(nlId)).data.editorUid == request.auth.uid
+            || request.auth.uid in get(/databases/$(database)/documents/newsletters/$(nlId)).data.coEditorUids);
+    }
+
     // -----------------------------------------------------------------------
     // /users/{uid}
     // Users can read and write only their own document.
@@ -130,23 +136,42 @@ service cloud.firestore {
             && request.resource.data.week is int
             && request.resource.data.leagueId is string
             && request.resource.data.createdAt is timestamp;
-          // Authors can edit the title/text of their own submissions, but
-          // can't change ownership or metadata fields. createdAt is frozen.
+          // Authors can edit the title/text of their own submissions, or an editor/
+          // co-editor of the newsletter can toggle hidden/sortOrder. Neither side
+          // can cross into the other's fields or alter ownership/metadata.
           allow update: if request.auth != null
-            && resource.data.authorUid == request.auth.uid
             && request.resource.data.keys().hasOnly(
-                 ['title', 'text', 'authorUid', 'authorName', 'season', 'week', 'leagueId', 'createdAt'])
+                 ['title', 'text', 'authorUid', 'authorName', 'season', 'week', 'leagueId', 'createdAt', 'hidden', 'sortOrder'])
             && request.resource.data.authorUid == resource.data.authorUid
             && request.resource.data.authorName == resource.data.authorName
             && request.resource.data.season == resource.data.season
             && request.resource.data.week == resource.data.week
             && request.resource.data.leagueId == resource.data.leagueId
             && request.resource.data.createdAt == resource.data.createdAt
-            && request.resource.data.title is string
-            && request.resource.data.text is string;
-          // Authors can delete their own submissions.
+            && (
+              (
+                resource.data.authorUid == request.auth.uid
+                && request.resource.data.title is string
+                && request.resource.data.text is string
+                && request.resource.data.get('hidden', null) == resource.data.get('hidden', null)
+                && request.resource.data.get('sortOrder', null) == resource.data.get('sortOrder', null)
+              )
+              || (
+                isNewsletterEditor(newsletterId)
+                && request.resource.data.title == resource.data.title
+                && request.resource.data.text == resource.data.text
+                && (!request.resource.data.keys().hasAny(['hidden'])
+                    || request.resource.data.hidden is bool)
+                && (!request.resource.data.keys().hasAny(['sortOrder'])
+                    || request.resource.data.sortOrder is int
+                    || request.resource.data.sortOrder == null)
+              )
+            );
+          // Authors can delete their own submissions; newsletter editors/co-editors
+          // can also remove unwanted submissions.
           allow delete: if request.auth != null
-            && resource.data.authorUid == request.auth.uid;
+            && (resource.data.authorUid == request.auth.uid
+                || isNewsletterEditor(newsletterId));
         }
 
         // -----------------------------------------------------------------

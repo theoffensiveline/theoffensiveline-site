@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "styled-components";
 import { SubmissionsList } from "../SubmissionsList";
@@ -7,6 +7,7 @@ import { getSubmissions } from "../../../services/firestoreCrud";
 import { submissionReactionTargetId } from "../../../utils/reactionUtils";
 
 jest.mock("../../../services/firestoreCrud", () => ({
+  ...jest.requireActual("../../../services/firestoreCrud"),
   getSubmissions: jest.fn(),
 }));
 
@@ -181,5 +182,91 @@ describe("SubmissionsList", () => {
     const clownBtn = await screen.findByRole("button", { name: /Clown reaction, 1: Alex/i });
     fireEvent.click(clownBtn);
     expect(onToggle).toHaveBeenCalledWith("sub:sub-1", "🤡");
+  });
+
+  it("omits hidden submissions and returns nothing if all submissions are hidden", async () => {
+    mockGetSubmissions.mockResolvedValue([
+      {
+        id: "visible-1",
+        title: "Visible",
+        text: "Visible blurb",
+        authorUid: "u1",
+        authorName: "Alex",
+        season: 2026,
+        week: 14,
+        leagueId: "lg-1",
+        createdAt: { seconds: 100, nanoseconds: 0 } as any,
+      },
+      {
+        id: "hidden-1",
+        title: "Hidden",
+        text: "Hidden blurb",
+        authorUid: "u2",
+        authorName: "Sam",
+        season: 2026,
+        week: 14,
+        leagueId: "lg-1",
+        createdAt: { seconds: 200, nanoseconds: 0 } as any,
+        hidden: true,
+      },
+    ]);
+
+    renderList();
+    expect(await screen.findByText("Visible blurb")).toBeInTheDocument();
+    expect(screen.queryByText("Hidden blurb")).not.toBeInTheDocument();
+
+    mockGetSubmissions.mockResolvedValue([
+      {
+        id: "hidden-only",
+        title: "Hidden only",
+        text: "Should stay hidden",
+        authorUid: "u2",
+        authorName: "Sam",
+        season: 2026,
+        week: 14,
+        leagueId: "lg-1",
+        createdAt: { seconds: 200, nanoseconds: 0 } as any,
+        hidden: true,
+      },
+    ]);
+
+    const { container } = renderList();
+    await waitFor(() => expect(mockGetSubmissions).toHaveBeenCalledTimes(2));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("orders visible submissions by sortOrder before unordered items", async () => {
+    mockGetSubmissions.mockResolvedValue([
+      {
+        id: "chronological",
+        title: "",
+        text: "First submitted, unordered",
+        authorUid: "u1",
+        authorName: "Alex",
+        season: 2026,
+        week: 14,
+        leagueId: "lg-1",
+        createdAt: { seconds: 100, nanoseconds: 0 } as any,
+      },
+      {
+        id: "pinned",
+        title: "",
+        text: "Pinned to top",
+        authorUid: "u2",
+        authorName: "Sam",
+        season: 2026,
+        week: 14,
+        leagueId: "lg-1",
+        createdAt: { seconds: 200, nanoseconds: 0 } as any,
+        sortOrder: 0,
+      },
+    ]);
+
+    renderList();
+    const pinned = await screen.findByText("Pinned to top");
+    const chronological = screen.getByText("First submitted, unordered");
+    expect(
+      pinned.compareDocumentPosition(chronological) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 });

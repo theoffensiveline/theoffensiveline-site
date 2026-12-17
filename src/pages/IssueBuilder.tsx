@@ -43,6 +43,7 @@ import {
 import { IssueSectionView } from "../components/newsletter/IssueSectionView";
 import { MotwSeedPicker } from "../components/newsletter/MotwSeedPicker";
 import { RichTextEditor } from "../components/newsletter/RichText";
+import { BuilderSubmissionsPanel } from "../components/newsletter/BuilderSubmissionsPanel";
 import { ShareButton } from "../components/newsletter/ShareButton";
 import {
   isIssueLive,
@@ -350,6 +351,22 @@ function newTextSection(): IssueSection {
   return { id: crypto.randomUUID(), type: "editor-text", title: "" };
 }
 
+function classifySaveError(err: unknown): string | null {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  const code =
+    typeof err === "object" && err !== null && "code" in err
+      ? String((err as { code?: unknown }).code ?? "")
+      : "";
+  if (
+    code === "resource-exhausted" ||
+    (code === "invalid-argument" && /exceeds|maximum|1,?048,?576|byte/i.test(msg)) ||
+    /exceeds|maximum.*size|1,?048,?576|too large/i.test(msg)
+  ) {
+    return "This issue exceeds Firestore's 1 MiB document size limit — try removing or resizing some uploaded images.";
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
@@ -478,6 +495,7 @@ function IssueBuilder(): React.ReactElement {
   // invalidating when a title (selector label) actually changed.
   const lastSavedTitleRef = useRef("");
   const [deleteError, setDeleteError] = useState(false);
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Live mirrors read inside timers/cleanups so callbacks never act on
   // stale closures (#84 review: publish-resurrection class).
@@ -575,7 +593,10 @@ function IssueBuilder(): React.ReactElement {
         return true;
       } catch (e) {
         console.error("Error saving issue:", e);
-        if (isCurrent()) setSaveState("error");
+        if (isCurrent()) {
+          setSaveErrorMessage(classifySaveError(e));
+          setSaveState("error");
+        }
         return false;
       }
     },
@@ -771,6 +792,7 @@ function IssueBuilder(): React.ReactElement {
       console.error("Error changing publish state:", e);
       // Sections may be unsaved again — let autosave/Retry pick them up
       markDirty();
+      setSaveErrorMessage(classifySaveError(e));
       setSaveState("error");
     }
   };
@@ -1141,6 +1163,7 @@ function IssueBuilder(): React.ReactElement {
         </StickyTopBar>
 
         <BuilderMasthead>{newsletter.name}</BuilderMasthead>
+        {saveState === "error" && saveErrorMessage && <ErrorNote>{saveErrorMessage}</ErrorNote>}
         {deleteError && <ErrorNote>Delete failed — try again.</ErrorNote>}
 
         {schedulePickerOpen && editable && !adhocId && (
@@ -1428,6 +1451,13 @@ function IssueBuilder(): React.ReactElement {
                       </IconButton>
                     ))}
                   </RestoreRow>
+                )}
+                {docId !== null && !adhocId && week !== null && (
+                  <BuilderSubmissionsPanel
+                    newsletterId={newsletterId!}
+                    issueId={docId}
+                    week={week}
+                  />
                 )}
               </>
             )}
