@@ -1,4 +1,9 @@
 {
+  "functions": {
+    "api/og-image.js": {
+      "includeFiles": "assets/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/s/:newsletterId/:issueId",

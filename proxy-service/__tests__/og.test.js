@@ -145,10 +145,48 @@ describe("resolveShareMetadata", () => {
     assert.equal(meta.isFallback, false);
     assert.equal(meta.kind, "issue");
     assert.equal(meta.headline, "Week 12: Thanksgiving Chaos");
+    assert.equal(meta.cardHeadline, "Thanksgiving Chaos");
+    assert.equal(meta.editionStamp, "WEEK 12 EDITION");
     assert.equal(meta.ogTitle, "Week 12: Thanksgiving Chaos · Gridiron Gazette");
     assert.equal(meta.ogDescription, "Three upsets shook up the playoff race.");
+    assert.equal(meta.cardTeaser, "Three upsets shook up the playoff race.");
     assert.equal(meta.seasonLabel, "2026 · Week 12");
     assert.equal(meta.canonicalUrl, `${SITE_ORIGIN}/n/nl-1/issue/2026_w12`);
+  });
+
+  it("prefers custom previewText over opening commentary when provided", async () => {
+    const meta = await resolveShareMetadata({
+      newsletterId: "nl-1",
+      issueId: "2026_w12",
+      fetchDoc: makeFetcher({
+        "newsletters/nl-1": baseNewsletter,
+        "newsletters/nl-1/issues/2026_w12": {
+          status: "published",
+          season: 2026,
+          week: 12,
+          title: "Thanksgiving Chaos",
+          previewText: "Custom editor hook for iMessage and feed cards.",
+          sections: [
+            {
+              id: "txt-1",
+              type: "editor-text",
+              body: {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [{ type: "text", text: "Opening commentary that should be overridden." }],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    });
+
+    assert.equal(meta.ogDescription, "Custom editor hook for iMessage and feed cards.");
+    assert.equal(meta.cardTeaser, "Custom editor hook for iMessage and feed cards.");
   });
 
   it("falls back to stats-based summary when issue has no commentary", async () => {
@@ -162,6 +200,7 @@ describe("resolveShareMetadata", () => {
           season: 2026,
           week: 4,
           title: "",
+          previewText: "   ",
           sections: [{ id: "awards", type: "awards" }],
         },
       }),
@@ -169,9 +208,12 @@ describe("resolveShareMetadata", () => {
 
     assert.equal(meta.isFallback, false);
     assert.equal(meta.headline, "Week 4");
+    assert.equal(meta.cardHeadline, "Week 4 Recap");
+    assert.equal(meta.editionStamp, "WEEK 4 EDITION");
     assert.equal(meta.ogTitle, "Week 4 · Gridiron Gazette");
     assert.match(meta.ogDescription, /2026 · Week 4/);
     assert.match(meta.ogDescription, /Edited by Trevor/);
+    assert.match(meta.cardTeaser, /Matchups, awards/);
   });
 
   it("formats ad-hoc special issues without a week number", async () => {
@@ -345,24 +387,43 @@ describe("buildShareHtml", () => {
 });
 
 describe("renderOgCardPng", () => {
-  it("renders a valid 1200x630 PNG buffer", async () => {
-    const png = await renderOgCardPng({
+  it("renders a valid 1200x630 PNG buffer for titled and untitled issues", async () => {
+    const titled = await renderOgCardPng({
       isFallback: false,
       kind: "issue",
       newsletterName: "The Offensive Line",
       headline: "Week 12: Thanksgiving Chaos",
+      cardHeadline: "Thanksgiving Chaos",
+      editionStamp: "WEEK 12 EDITION",
+      cardTeaser: "Three massive upsets shook up the playoff race.",
       seasonLabel: "2026 · Week 12",
       editorName: "Trevor",
       ogTitle: "Week 12: Thanksgiving Chaos · The Offensive Line",
-      ogDescription: "Wild week in the league.",
+      ogDescription: "Three massive upsets shook up the playoff race.",
     });
 
-    assert.ok(Buffer.isBuffer(png));
-    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-    // PNG IHDR width and height live at byte offsets 16..24
-    const width = png.readUInt32BE(16);
-    const height = png.readUInt32BE(20);
-    assert.equal(width, 1200);
-    assert.equal(height, 630);
+    assert.ok(Buffer.isBuffer(titled));
+    assert.equal(titled.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(titled.readUInt32BE(16), 1200);
+    assert.equal(titled.readUInt32BE(20), 630);
+
+    const untitled = await renderOgCardPng({
+      isFallback: false,
+      kind: "issue",
+      newsletterName: "Walter's Picking Newsletter",
+      headline: "Week 1",
+      cardHeadline: "Week 1 Recap",
+      editionStamp: "WEEK 1 EDITION",
+      cardTeaser: "Matchups, awards, standings & weekly stats inside.",
+      seasonLabel: "2026 · Week 1",
+      editorName: "Trevor Martin",
+      ogTitle: "Week 1 · Walter's Picking Newsletter",
+      ogDescription: "2026 · Week 1",
+    });
+
+    assert.ok(Buffer.isBuffer(untitled));
+    assert.equal(untitled.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(untitled.readUInt32BE(16), 1200);
+    assert.equal(untitled.readUInt32BE(20), 630);
   });
 });

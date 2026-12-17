@@ -69,8 +69,9 @@ function collectTiptapText(node, parts) {
 }
 
 function truncateAtWord(text, maxLen) {
-  if (text.length <= maxLen) return text;
-  const slice = text.slice(0, maxLen - 1);
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen - 1);
   const lastSpace = slice.lastIndexOf(" ");
   const cut = lastSpace > Math.floor(maxLen * 0.5) ? slice.slice(0, lastSpace) : slice;
   return `${cut.trimEnd()}…`;
@@ -115,6 +116,9 @@ function makeFallbackMeta(canonicalUrl) {
     kind: "fallback",
     newsletterName: FALLBACK_TITLE,
     headline: FALLBACK_TITLE,
+    cardHeadline: FALLBACK_TITLE,
+    editionStamp: "EXTRA!",
+    cardTeaser: FALLBACK_DESCRIPTION,
     seasonLabel: "",
     editorName: "",
     ogTitle: FALLBACK_TITLE,
@@ -178,6 +182,13 @@ async function resolveShareMetadata({
         ? `Week ${issue.week}`
         : "Special Issue";
 
+    const cardHeadline = rawTitle
+      ? rawTitle
+      : hasWeek
+        ? `Week ${issue.week} Recap`
+        : "Special Issue";
+    const editionStamp = hasWeek ? `WEEK ${issue.week} EDITION` : "SPECIAL EDITION";
+
     const ogTitle = `${headline} · ${newsletterName}`;
     const hasSeason = typeof issue.season === "number" && Number.isFinite(issue.season);
     const seasonLabel = hasWeek
@@ -188,7 +199,11 @@ async function resolveShareMetadata({
         ? `${issue.season} Season`
         : "";
 
-    const excerpt = extractIssueExcerpt(issue.sections);
+    const rawPreview =
+      typeof issue.previewText === "string" && issue.previewText.trim()
+        ? truncateAtWord(issue.previewText, 150)
+        : "";
+    const excerpt = rawPreview || extractIssueExcerpt(issue.sections, 140);
     const fallbackIssueDesc = [
       seasonLabel,
       editorName ? `Edited by ${editorName}` : "",
@@ -197,11 +212,16 @@ async function resolveShareMetadata({
       .filter(Boolean)
       .join(" · ");
 
+    const cardTeaser = excerpt || "Matchups, awards, standings & weekly stats inside.";
+
     return {
       isFallback: false,
       kind: "issue",
       newsletterName,
       headline,
+      cardHeadline,
+      editionStamp,
+      cardTeaser,
       seasonLabel,
       editorName,
       ogTitle,
@@ -216,6 +236,7 @@ async function resolveShareMetadata({
     .filter((y) => Number.isFinite(y));
   const maxSeason = numericSeasons.length > 0 ? Math.max(...numericSeasons) : null;
   const seasonLabel = maxSeason ? `${maxSeason} Season` : "Fantasy Football Newsletter";
+  const editionStamp = maxSeason ? `${maxSeason} SEASON` : "NEWSLETTER";
 
   const ogTitle =
     newsletterName === FALLBACK_TITLE ? newsletterName : `${newsletterName} — ${FALLBACK_TITLE}`;
@@ -228,6 +249,9 @@ async function resolveShareMetadata({
     kind: "newsletter",
     newsletterName,
     headline: newsletterName,
+    cardHeadline: newsletterName,
+    editionStamp,
+    cardTeaser: "Weekly recaps, standings, awards & league commentary.",
     seasonLabel,
     editorName,
     ogTitle,
@@ -289,6 +313,7 @@ module.exports = {
   decodeFirestoreFields,
   isPublicNewsletter,
   isLiveIssue,
+  truncateAtWord,
   extractIssueExcerpt,
   escapeHtml,
   resolveShareMetadata,
