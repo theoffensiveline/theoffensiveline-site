@@ -5,6 +5,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useFeedItems, useFeedSources, type FeedItem, type FeedSource } from "../hooks/useFeedData";
 import { useNewsletterDoc } from "../hooks/useNewsletterDoc";
 import { useSurvivorNudges } from "../hooks/useSurvivorNudges";
+import { useShareUrl } from "../hooks/useShareUrl";
 import { getPlatform } from "../utils/api/platform";
 import { getSeedFeatures } from "../components/constants/LeagueConstants";
 import { getEspnCredentials } from "../utils/espnCredentials";
@@ -13,6 +14,7 @@ import { setSelectedLeague, setSelectedNewsletter } from "../utils/selectedNewsl
 import { getFeedSubmitAction } from "../utils/newsletterSubmitHelpers";
 import AddNewsletterModal from "../components/feed/AddNewsletterModal";
 import LeagueAvatar from "../components/shared/LeagueAvatar";
+import ShareButton from "../components/newsletter/ShareButton";
 import type { LeagueFeature } from "../types/firestore";
 
 /* ------------------------------------------------------------------ */
@@ -598,6 +600,16 @@ const NewsFeed: React.FC = () => {
     [effectiveSources, selectedSourceId]
   );
 
+  const newsletterShareUrl = useShareUrl(routeNewsletterId);
+
+  useEffect(() => {
+    if (!routeNewsletterId || !activeSource) return;
+    document.title = `${activeSource.name} — The Offensive Line`;
+    return () => {
+      document.title = "The Offensive Line";
+    };
+  }, [routeNewsletterId, activeSource]);
+
   const activeLeagueId =
     activeSource && selectedSeasonLeagueId ? selectedSeasonLeagueId : activeSource?.leagueId;
 
@@ -876,6 +888,11 @@ const NewsFeed: React.FC = () => {
               )}
             </div>
             <SharedActions>
+              <ShareButton
+                minimal
+                title={activeSource.name}
+                url={newsletterShareUrl ?? `${window.location.origin}/n/${routeNewsletterId}`}
+              />
               <UtilityChip onClick={() => navigate("/")}>← All feeds</UtilityChip>
               {currentUser && !activeSource.isEditor && (
                 <BannerBtn

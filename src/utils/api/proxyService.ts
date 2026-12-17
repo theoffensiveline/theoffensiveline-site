@@ -36,3 +36,24 @@ export async function getProxyEndpoint(pathname: string): Promise<string> {
   const base = await getProxyBaseUrl();
   return base ? `${base}${pathname}` : "";
 }
+
+/** Build a share URL pointing at the OG-enabled share route for a newsletter or issue. */
+export function buildShareUrl(baseOrigin: string, newsletterId: string, issueId?: string): string {
+  const origin = baseOrigin.replace(/\/+$/, "");
+  const encodedNewsletter = encodeURIComponent(newsletterId);
+  if (issueId) {
+    return `${origin}/s/${encodedNewsletter}/${encodeURIComponent(issueId)}`;
+  }
+  return `${origin}/s/${encodedNewsletter}`;
+}
+
+/**
+ * Resolve the OG-enabled share URL for a newsletter or issue, preferring
+ * REACT_APP_SHARE_ORIGIN (e.g. a custom share subdomain) and falling back to
+ * the configured proxy-service origin. Returns null if neither is configured.
+ */
+export async function getShareUrl(newsletterId: string, issueId?: string): Promise<string | null> {
+  const configuredOrigin = process.env.REACT_APP_SHARE_ORIGIN?.trim();
+  const base = configuredOrigin || (await getProxyBaseUrl());
+  return base ? buildShareUrl(base, newsletterId, issueId) : null;
+}
