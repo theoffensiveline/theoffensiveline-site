@@ -199,11 +199,7 @@ async function resolveShareMetadata({
         ? `${issue.season} Season`
         : "";
 
-    const rawPreview =
-      typeof issue.previewText === "string" && issue.previewText.trim()
-        ? truncateAtWord(issue.previewText, 150)
-        : "";
-    const excerpt = rawPreview || extractIssueExcerpt(issue.sections, 140);
+    const excerpt = extractIssueExcerpt(issue.sections, 140);
     const fallbackIssueDesc = [
       seasonLabel,
       editorName ? `Edited by ${editorName}` : "",

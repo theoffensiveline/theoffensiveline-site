@@ -196,11 +196,6 @@ export interface IssueSection {
   type: string;
   /** Optional heading — authored sections, and the per-matchup override on "matchup" sections. */
   title?: string;
-  /**
-   * Optional editor-written preview blurb shown on feed cards and Open Graph /
-   * iMessage link previews. Falls back to the first editor-text section when blank.
-   */
-  previewText?: string;
   /** Tiptap JSON document for authored sections. Absent on computed ones. */
   body?: Record<string, unknown>;
   /** "matchup" sections only: which matchup_id of the issue's week to render. */
@@ -246,11 +241,6 @@ export interface IssueDoc {
    * it entirely. Lists fall back to "Week N" when falsy.
    */
   title?: string;
-  /**
-   * Optional editor-written preview blurb shown on feed cards and Open Graph /
-   * iMessage link previews. Falls back to the first editor-text section when blank.
-   */
-  previewText?: string;
   /**
    * Ad-hoc issues only: where the issue interleaves among the weeklies in
    * issue lists. N = "after Week N" (renders just above Week N in the

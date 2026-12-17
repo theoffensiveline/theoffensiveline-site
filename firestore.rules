@@ -96,9 +96,7 @@ service cloud.firestore {
           && (get(/databases/$(database)/documents/newsletters/$(newsletterId)).data.editorUid == request.auth.uid
               || request.auth.uid in get(/databases/$(database)/documents/newsletters/$(newsletterId)).data.coEditorUids)
           && request.resource.data.keys().hasOnly(
-               ['status', 'publishedAt', 'scheduledPublishAt', 'season', 'week', 'leagueId', 'title', 'previewText', 'sortWeek', 'sections'])
-          && (!request.resource.data.keys().hasAny(['previewText'])
-              || request.resource.data.previewText is string)
+               ['status', 'publishedAt', 'scheduledPublishAt', 'season', 'week', 'leagueId', 'title', 'sortWeek', 'sections'])
           && request.resource.data.status in ['draft', 'published']
           && (!request.resource.data.keys().hasAny(['scheduledPublishAt'])
               || request.resource.data.scheduledPublishAt == null

@@ -2,7 +2,6 @@ import {
   compareFeedItems,
   extractIssueSnippet,
   extractTiptapText,
-  resolveIssueSnippet,
   type FeedItem,
 } from "../useFeedData";
 import { evaluateSurvivorNudge } from "../useSurvivorNudges";
@@ -52,25 +51,6 @@ describe("feed snippet extraction", () => {
 
   test("extractIssueSnippet returns undefined when no authored section exists", () => {
     expect(extractIssueSnippet([{ id: "1", type: "power-rankings" }])).toBeUndefined();
-  });
-
-  test("resolveIssueSnippet prefers previewText over commentary and falls back when blank", () => {
-    const sections = [
-      {
-        id: "1",
-        type: "editor-text",
-        body: {
-          type: "doc",
-          content: [{ type: "paragraph", content: [{ type: "text", text: "Body commentary." }] }],
-        },
-      },
-    ];
-
-    expect(resolveIssueSnippet({ previewText: "  Custom editor blurb  ", sections })).toBe(
-      "Custom editor blurb"
-    );
-    expect(resolveIssueSnippet({ previewText: "   ", sections })).toBe("Body commentary.");
-    expect(resolveIssueSnippet({ sections })).toBe("Body commentary.");
   });
 });
 

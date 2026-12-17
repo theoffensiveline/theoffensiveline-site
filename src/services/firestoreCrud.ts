@@ -335,7 +335,6 @@ export async function saveIssueDraft(
     week: number | null;
     leagueId: string;
     title: string;
-    previewText: string;
     sortWeek: number | null;
     sections: IssueSection[];
   }

@@ -324,21 +324,6 @@ const TitleInput = styled.input`
   font-weight: bold;
 `;
 
-const PreviewBlurbInput = styled.textarea`
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  border: 1px solid ${({ theme }: any) => theme.neutral3}66;
-  border-radius: 8px;
-  background-color: ${({ theme }: any) => theme.background};
-  color: ${({ theme }: any) => theme.text};
-  font-family: inherit;
-  font-size: 13.5px;
-  line-height: 1.4;
-  resize: none;
-`;
-
 const RestoreRow = styled.div`
   display: flex;
   align-items: center;
@@ -453,7 +438,6 @@ function IssueBuilder(): React.ReactElement {
   // the signal to expand the "matchup" slot into one section per matchup.
   const matchupPrefillPendingRef = useRef(false);
   const [issueTitle, setIssueTitle] = useState("");
-  const [previewText, setPreviewText] = useState("");
   const [sortWeek, setSortWeek] = useState<number | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reorderMode, setReorderMode] = useState(false);
@@ -504,7 +488,6 @@ function IssueBuilder(): React.ReactElement {
     leagueId: string | undefined;
     sections: IssueSection[] | null;
     title: string;
-    previewText: string;
     sortWeek: number | null;
     status: "draft" | "published";
     docExists: boolean;
@@ -515,7 +498,6 @@ function IssueBuilder(): React.ReactElement {
     leagueId: undefined,
     sections: null,
     title: "",
-    previewText: "",
     sortWeek: null,
     status: "draft",
     docExists: false,
@@ -528,7 +510,6 @@ function IssueBuilder(): React.ReactElement {
     leagueId: activeLeagueId,
     sections,
     title: issueTitle,
-    previewText,
     sortWeek,
     status,
   };
@@ -543,7 +524,6 @@ function IssueBuilder(): React.ReactElement {
       target: { docId: string; season: number; week: number | null; leagueId: string },
       toSave: IssueSection[],
       title: string,
-      preview: string,
       sortWeek: number | null
     ): Promise<boolean> => {
       const isCurrent = () => liveRef.current.docId === target.docId;
@@ -556,7 +536,6 @@ function IssueBuilder(): React.ReactElement {
           week: target.week,
           leagueId: target.leagueId,
           title,
-          previewText: preview,
           sortWeek,
           sections: toSave,
         });
@@ -583,7 +562,6 @@ function IssueBuilder(): React.ReactElement {
             week: target.week,
             leagueId: target.leagueId,
             title,
-            previewText: preview,
             sortWeek,
             sections: toSave,
           })
@@ -633,7 +611,7 @@ function IssueBuilder(): React.ReactElement {
       const live = liveRef.current;
       if (!target || !dirtyRef.current || live.status !== "draft" || !live.sections) return;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveSections(target, live.sections, live.title, live.previewText, live.sortWeek);
+      saveSections(target, live.sections, live.title, live.sortWeek);
     };
     // season/activeLeagueId are deps so a docId that exists BEFORE the
     // newsletter doc loads (the ?issue= cold-load path) still gets a real
@@ -657,7 +635,6 @@ function IssueBuilder(): React.ReactElement {
       matchupPrefillPendingRef.current = false;
       setSections(loadedIssue.sections);
       setIssueTitle(loadedIssue.title ?? "");
-      setPreviewText(loadedIssue.previewText ?? "");
       setSortWeek(loadedIssue.sortWeek ?? null);
       setStatus(loadedIssue.status);
       setScheduledAt(loadedIssue.scheduledPublishAt ?? null);
@@ -670,7 +647,6 @@ function IssueBuilder(): React.ReactElement {
       matchupPrefillPendingRef.current = adhocId === null;
       setSections(adhocId ? [newTextSection()] : prefillSections());
       setIssueTitle("");
-      setPreviewText("");
       setSortWeek(null);
       setStatus("draft");
       setScheduledAt(null);
@@ -704,7 +680,6 @@ function IssueBuilder(): React.ReactElement {
         { docId: live.docId, season: live.season, week: live.week, leagueId: live.leagueId },
         live.sections,
         live.title,
-        live.previewText,
         live.sortWeek
       );
     }, 1200);
@@ -712,7 +687,7 @@ function IssueBuilder(): React.ReactElement {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, issueTitle, previewText, sortWeek]);
+  }, [sections, issueTitle, sortWeek]);
 
   const mutate = (updater: (prev: IssueSection[]) => IssueSection[]) => {
     setSections((prev) => {
@@ -779,7 +754,6 @@ function IssueBuilder(): React.ReactElement {
       week: adhocId ? null : week,
       leagueId: activeLeagueId,
       title: issueTitle,
-      previewText,
       sortWeek,
       sections,
     };
@@ -844,7 +818,6 @@ function IssueBuilder(): React.ReactElement {
         matchupPrefillPendingRef.current = true;
         setSections(prefillSections());
         setIssueTitle("");
-        setPreviewText("");
         setSortWeek(null);
         setScheduledAt(null);
         setSaveState("idle");
@@ -868,7 +841,6 @@ function IssueBuilder(): React.ReactElement {
       { docId: live.docId, season: live.season, week: live.week, leagueId: live.leagueId },
       live.sections,
       live.title,
-      live.previewText,
       live.sortWeek
     );
   };
@@ -1205,33 +1177,18 @@ function IssueBuilder(): React.ReactElement {
         )}
 
         {docId !== null && sections !== null && (
-          <>
-            <TitleInput
-              type="text"
-              placeholder={
-                adhocId
-                  ? "Issue title (optional — e.g. Offseason Address)"
-                  : "Issue title (optional)"
-              }
-              value={issueTitle}
-              disabled={!editable}
-              onChange={(e) => {
-                markDirty();
-                setIssueTitle(e.target.value);
-              }}
-            />
-            <PreviewBlurbInput
-              rows={2}
-              maxLength={200}
-              placeholder="Preview blurb (optional — shown on feed cards & link previews)"
-              value={previewText}
-              disabled={!editable}
-              onChange={(e) => {
-                markDirty();
-                setPreviewText(e.target.value);
-              }}
-            />
-          </>
+          <TitleInput
+            type="text"
+            placeholder={
+              adhocId ? "Issue title (optional — e.g. Offseason Address)" : "Issue title (optional)"
+            }
+            value={issueTitle}
+            disabled={!editable}
+            onChange={(e) => {
+              markDirty();
+              setIssueTitle(e.target.value);
+            }}
+          />
         )}
 
         {docId !== null && sections !== null && adhocId && (

@@ -117,21 +117,6 @@ export function extractIssueSnippet(sections: IssueSection[], maxLength = 150): 
 }
 
 /**
- * Resolve the feed card snippet for an issue: prefer the editor-written
- * `previewText` when non-empty, otherwise fall back to the opening commentary.
- */
-export function resolveIssueSnippet(
-  issue: Pick<IssueDoc, "previewText" | "sections">,
-  maxLength = 150
-): string | undefined {
-  const custom = issue.previewText?.replace(/\s+/g, " ").trim();
-  if (custom) {
-    return custom.length > maxLength ? `${custom.slice(0, maxLength - 1).trimEnd()}…` : custom;
-  }
-  return extractIssueSnippet(issue.sections ?? [], maxLength);
-}
-
-/**
  * Strict total-order comparator for feed items:
  *   1. Season descending (2026 before 2025)
  *   2. sortWeek descending (Week 12 before Week 11)
@@ -449,7 +434,7 @@ export function useFeedItems(
                       issue.title && issue.week != null
                         ? `${issue.season} · Week ${issue.week}`
                         : `${issue.season}`,
-                    snippet: resolveIssueSnippet(issue),
+                    snippet: extractIssueSnippet(issue.sections ?? []),
                     season: issue.season,
                     week: issue.week,
                     sortWeek: getIssueSortWeek(issue),

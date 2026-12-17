@@ -154,41 +154,6 @@ describe("resolveShareMetadata", () => {
     assert.equal(meta.canonicalUrl, `${SITE_ORIGIN}/n/nl-1/issue/2026_w12`);
   });
 
-  it("prefers custom previewText over opening commentary when provided", async () => {
-    const meta = await resolveShareMetadata({
-      newsletterId: "nl-1",
-      issueId: "2026_w12",
-      fetchDoc: makeFetcher({
-        "newsletters/nl-1": baseNewsletter,
-        "newsletters/nl-1/issues/2026_w12": {
-          status: "published",
-          season: 2026,
-          week: 12,
-          title: "Thanksgiving Chaos",
-          previewText: "Custom editor hook for iMessage and feed cards.",
-          sections: [
-            {
-              id: "txt-1",
-              type: "editor-text",
-              body: {
-                type: "doc",
-                content: [
-                  {
-                    type: "paragraph",
-                    content: [{ type: "text", text: "Opening commentary that should be overridden." }],
-                  },
-                ],
-              },
-            },
-          ],
-        },
-      }),
-    });
-
-    assert.equal(meta.ogDescription, "Custom editor hook for iMessage and feed cards.");
-    assert.equal(meta.cardTeaser, "Custom editor hook for iMessage and feed cards.");
-  });
-
   it("falls back to stats-based summary when issue has no commentary", async () => {
     const meta = await resolveShareMetadata({
       newsletterId: "nl-1",
@@ -200,7 +165,6 @@ describe("resolveShareMetadata", () => {
           season: 2026,
           week: 4,
           title: "",
-          previewText: "   ",
           sections: [{ id: "awards", type: "awards" }],
         },
       }),
