@@ -57,7 +57,9 @@
     "db:backup": "node scripts/firestore-backup.js",
     "db:restore": "node scripts/firestore-restore.js",
     "db:validate": "node scripts/firestore-validate.js",
-    "db:roundtrip-test": "node scripts/firestore-roundtrip-test.js"
+    "db:roundtrip-test": "node scripts/firestore-roundtrip-test.js",
+    "players:refresh": "node scripts/refresh-sleeper-players.js",
+    "players:trim": "node scripts/refresh-sleeper-players.js --local"
   },
   "eslintConfig": {
     "extends": [

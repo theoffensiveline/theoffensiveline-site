@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 import { getMatchups, getNflState, SleeperTeamIdMapping } from "./api/SleeperAPI";
-import { Player } from "../types/sleeperTypes";
+import { TrimmedSleeperPlayer } from "./playerUtils";
 
 export interface SurvivorPick {
   id: string;
@@ -186,15 +186,19 @@ export const updateAllUserPicksUsername = async (
 };
 
 export const createPlayerMap = (
-  playerData: Record<string, Player>
+  playerData: Record<string, TrimmedSleeperPlayer & { first_name?: string; last_name?: string }>
 ): Record<string, string | null> => {
   return Object.entries(playerData).reduce(
     (map, [id, player]) => {
       let playerName: string | null = null;
       if (player.position === "DEF") {
-        playerName = player.team; // This assumes player.team is a string or null
+        playerName = player.team ?? null;
       } else {
-        playerName = `${player.first_name} ${player.last_name}`;
+        const fallbackName =
+          player.first_name || player.last_name
+            ? `${player.first_name ?? ""} ${player.last_name ?? ""}`.trim()
+            : null;
+        playerName = player.full_name ?? fallbackName;
       }
       if (playerName !== null) {
         map[id] = playerName;

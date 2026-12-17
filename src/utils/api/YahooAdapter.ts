@@ -35,7 +35,7 @@ import {
   fetchSettings,
   fetchPlayerStats,
 } from "./YahooApi";
-import { yahooToSleeperId } from "../playerUtils";
+import { getYahooToSleeperId } from "../playerUtils";
 import type { GenericPlayer } from "./FantasyAPI";
 
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ function extractTeamId(meta: YahooTeamMetaArray): number {
  * Translate a Yahoo player_key (e.g. "449.p.30977") to a Sleeper player ID.
  * Falls back to the Yahoo numeric player ID if no mapping exists.
  */
-function toSleeperId(playerKey: string): string {
+function toSleeperId(playerKey: string, yahooToSleeperId: Record<string, string>): string {
   // Extract numeric ID from "449.p.30977" → "30977"
   const match = playerKey.match(/\.p\.(\d+)$/);
   if (!match) return playerKey;
@@ -296,9 +296,10 @@ export async function getUsers(leagueId: string): Promise<User[]> {
 
 export async function getRosters(leagueId: string): Promise<Roster[]> {
   const numericId = stripPrefix(leagueId);
-  const [teamsRes, rostersRes] = await Promise.all([
+  const [teamsRes, rostersRes, yahooToSleeperId] = await Promise.all([
     fetchTeams(numericId),
     fetchRosters(numericId),
+    getYahooToSleeperId(),
   ]);
 
   const teamsMap = teamsRes.fantasy_content.league[1].teams;
@@ -346,7 +347,7 @@ export async function getRosters(leagueId: string): Promise<Roster[]> {
         const playerMeta = playerEntry.player[0];
         const playerKey = String(extractYahooField<string>(playerMeta, "player_key") ?? "");
         if (!playerKey) continue;
-        const sleeperId = toSleeperId(playerKey);
+        const sleeperId = toSleeperId(playerKey, yahooToSleeperId);
         allPlayerIds.push(sleeperId);
 
         // selected_position is an array of single-key objects — use extractYahooField
@@ -407,9 +408,10 @@ export async function getMatchups(
 
   // Only fetch rosters (for lineup + player IDs) when per-player stats are needed.
   // Team totals come from the scoreboard alone.
-  const [scoreboardRes, rostersRes] = await Promise.all([
+  const [scoreboardRes, rostersRes, yahooToSleeperId] = await Promise.all([
     fetchMatchups(numericId, week),
     includePlayerStats ? fetchRosters(numericId, week) : Promise.resolve(null),
+    includePlayerStats ? getYahooToSleeperId() : Promise.resolve({} as Record<string, string>),
   ]);
 
   const scoreboard = scoreboardRes.fantasy_content.league[1]?.scoreboard;
@@ -422,7 +424,10 @@ export async function getMatchups(
   const matchupEntries = yahooMapToArray<{ matchup: YahooMatchup }>(matchupsMap);
 
   // Build lineup map and fetch per-player stats only when requested
-  const teamRosterMap = buildTeamRosterMap(rostersRes?.fantasy_content.league[1]?.teams);
+  const teamRosterMap = buildTeamRosterMap(
+    rostersRes?.fantasy_content.league[1]?.teams,
+    yahooToSleeperId
+  );
   const yahooKeyPts: Record<string, number> = {};
 
   if (includePlayerStats) {
@@ -556,7 +561,8 @@ type TeamLineup = {
 /** Build a lineup map of team_id → { players, starters, yahoo keys } from the roster response.
  *  Points are NOT populated here — they come from a separate fetchPlayerStats call. */
 function buildTeamRosterMap(
-  teamsMap: YahooMap<{ team: unknown[] }> | undefined
+  teamsMap: YahooMap<{ team: unknown[] }> | undefined,
+  yahooToSleeperId: Record<string, string>
 ): Record<number, TeamLineup> {
   const result: Record<number, TeamLineup> = {};
 
@@ -582,7 +588,7 @@ function buildTeamRosterMap(
         const playerKey = String(extractYahooField<string>(playerMeta, "player_key") ?? "");
         if (!playerKey) continue;
 
-        const sleeperId = toSleeperId(playerKey);
+        const sleeperId = toSleeperId(playerKey, yahooToSleeperId);
         // selected_position is an array of single-key objects — use extractYahooField
         const selectedPos = extractYahooField<string>(
           playerEntry.player[1]?.selected_position ?? [],
@@ -731,7 +737,10 @@ export async function getPlayers(
   week?: number
 ): Promise<Record<string, GenericPlayer>> {
   const numericId = stripPrefix(leagueId);
-  const rostersRes = await fetchRosters(numericId, week);
+  const [rostersRes, yahooToSleeperId] = await Promise.all([
+    fetchRosters(numericId, week),
+    getYahooToSleeperId(),
+  ]);
   const teamsMap = rostersRes.fantasy_content.league[1].teams;
   const teams = yahooMapToArray<{ team: unknown[] }>(teamsMap as YahooMap<{ team: unknown[] }>);
 
@@ -755,7 +764,7 @@ export async function getPlayers(
       const displayPos = String(extractYahooField<string>(playerMeta, "display_position") ?? "");
       const stdPos = YAHOO_POSITION_MAP[displayPos] ?? displayPos;
 
-      const sleeperId = toSleeperId(playerKey);
+      const sleeperId = toSleeperId(playerKey, yahooToSleeperId);
       const photoUrl =
         extractYahooField<string>(playerMeta, "image_url") ??
         extractYahooField<{ url?: string }>(playerMeta, "headshot")?.url;

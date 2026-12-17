@@ -5,7 +5,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useFeedItems, useFeedSources, type FeedItem, type FeedSource } from "../hooks/useFeedData";
 import { useNewsletterDoc } from "../hooks/useNewsletterDoc";
 import { useSurvivorNudges } from "../hooks/useSurvivorNudges";
-import { getPlatform } from "../utils/api/FantasyAPI";
+import { getPlatform } from "../utils/api/platform";
 import { getSeedFeatures } from "../components/constants/LeagueConstants";
 import { getEspnCredentials } from "../utils/espnCredentials";
 import { getReadItemKeys, markItemRead, markItemsRead } from "../utils/readIssues";

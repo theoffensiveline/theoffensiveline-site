@@ -1,19 +1,19 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import {
   useUserSurvivorPick,
   useSurvivorStandings,
   useUserSurvivorPicks,
 } from "../utils/survivorQueries";
-import { Player } from "../types/sleeperTypes";
 import {
   createPlayerMap,
   getSelectedTeamName,
   canMakeSelection,
   handleTeamSelect,
 } from "../utils/survivorUtils";
-import playerData from "../utils/api/sleeper_players.json";
+import { loadSleeperPlayers } from "../utils/playerUtils";
 import { leagueIds } from "../components/constants/LeagueConstants";
 import { SleeperTeamIdMapping } from "../utils/api/SleeperAPI";
 import {
@@ -80,8 +80,16 @@ const Survivor: React.FC = () => {
 
   const { data: allUserPicks } = useUserSurvivorPicks(LEAGUE_ID, currentUser?.uid || "");
 
-  // Create a map from player ID to player name using utility
-  const playerMap = createPlayerMap(playerData as unknown as Record<string, Player>);
+  // Lazily load trimmed player map for matchup player display
+  const { data: sleeperPlayersData } = useQuery({
+    queryKey: ["sleeperPlayers"],
+    queryFn: loadSleeperPlayers,
+    staleTime: Infinity,
+  });
+  const playerMap = useMemo(
+    () => (sleeperPlayersData ? createPlayerMap(sleeperPlayersData) : {}),
+    [sleeperPlayersData]
+  );
 
   // Derive user status from standings data
   const userStatus = standingsData?.userStatus?.[currentUser?.uid || ""] || null;

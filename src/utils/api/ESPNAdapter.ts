@@ -15,7 +15,7 @@ import type {
 } from "../../types/sleeperTypes";
 import type { ESPNLeagueResponse, ESPNScheduleItem, ESPNRosterEntry } from "../../types/espnTypes";
 import { fetchLeague, fetchMatchups, fetchRosters, fetchRecord } from "./ESPNApi";
-import { espnToSleeperId } from "../playerUtils";
+import { getEspnToSleeperId } from "../playerUtils";
 
 // ---------------------------------------------------------------------------
 // ESPN stat ID → Sleeper scoring_settings key mapping
@@ -249,9 +249,10 @@ export async function getUsers(leagueId: string): Promise<User[]> {
  */
 export async function getRosters(leagueId: string): Promise<Roster[]> {
   const numericId = stripPrefix(leagueId);
-  const [recordData, rosterData] = await Promise.all([
+  const [recordData, rosterData, espnToSleeperId] = await Promise.all([
     fetchRecord(numericId),
     fetchRosters(numericId),
+    getEspnToSleeperId(),
   ]);
 
   // Build a map of team ID → roster entries from the mRoster response
@@ -323,9 +324,14 @@ export async function getRosters(leagueId: string): Promise<Roster[]> {
  */
 export async function getMatchups(leagueId: string, week: number): Promise<Matchup[]> {
   const numericId = stripPrefix(leagueId);
-  // mRoster + scoringPeriodId ensures data.teams[].roster.entries has player
-  // IDs and per-player appliedStatTotal for this specific week.
-  const data = await fetchMatchups(numericId, undefined, week);
+  /*
+   * mRoster + scoringPeriodId ensures data.teams[].roster.entries has player
+   * IDs and per-player appliedStatTotal for this specific week.
+   */
+  const [data, espnToSleeperId] = await Promise.all([
+    fetchMatchups(numericId, undefined, week),
+    getEspnToSleeperId(),
+  ]);
 
   // Build a lookup: teamId → roster entries (with player IDs from mRoster view)
   const rosterByTeamId = new Map<number, ESPNRosterEntry[]>(
@@ -343,10 +349,10 @@ export async function getMatchups(leagueId: string, week: number): Promise<Match
     const matchupId = item.id;
 
     if (item.home) {
-      matchups.push(buildMatchupEntry(item.home, matchupId, rosterByTeamId, week));
+      matchups.push(buildMatchupEntry(item.home, matchupId, rosterByTeamId, week, espnToSleeperId));
     }
     if (item.away) {
-      matchups.push(buildMatchupEntry(item.away, matchupId, rosterByTeamId, week));
+      matchups.push(buildMatchupEntry(item.away, matchupId, rosterByTeamId, week, espnToSleeperId));
     }
   }
 
@@ -368,7 +374,8 @@ function buildMatchupEntry(
   side: NonNullable<ESPNScheduleItem["home"]>,
   matchupId: number,
   rosterByTeamId: Map<number, ESPNRosterEntry[]>,
-  week: number
+  week: number,
+  espnToSleeperId: Record<string, string>
 ): Matchup {
   const entries = rosterByTeamId.get(side.teamId) ?? [];
 
@@ -584,8 +591,10 @@ export async function getPlayers(
   // were on teams then (but since dropped/traded) are included in the map.
   // Without this, getPlayerPosition() returns null for those players and
   // calculateOptimalScore() underestimates the max score for historical weeks.
-  const data =
-    week != null ? await fetchMatchups(numericId, undefined, week) : await fetchRosters(numericId);
+  const [data, espnToSleeperId] = await Promise.all([
+    week != null ? fetchMatchups(numericId, undefined, week) : fetchRosters(numericId),
+    getEspnToSleeperId(),
+  ]);
 
   const players: Record<string, import("./FantasyAPI").GenericPlayer> = {};
 

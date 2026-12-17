@@ -30,7 +30,7 @@ This document captures lessons learned and important notes for The Offensive Lin
 
 ## Watch Out For
 
-- `sleeper_players.json` is 17MB - don't import in multiple places
+- `sleeper_players.json` is trimmed (~1.2 MB raw, ~211 KB gzipped) and lazily loaded via `loadSleeperPlayers()` in `playerUtils.ts` — never import it statically; refresh via `pnpm players:refresh`
 - Test both light and dark themes for all UI changes
 - Newsletter must include MotWRules component as last article (id: 30)
 - Snowfall effect only shows Dec-Jan (hardcoded month check)

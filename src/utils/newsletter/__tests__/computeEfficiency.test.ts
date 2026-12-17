@@ -6,7 +6,7 @@ import { makeUser, makeRoster, makeMatchup, makeLeague } from "../testFixtures/s
 
 jest.mock("../../api/SleeperAPI");
 jest.mock("../../playerUtils", () => ({
-  sleeperPlayers: {},
+  loadSleeperPlayers: jest.fn(),
 }));
 
 const mockGetLeague = SleeperAPI.getLeague as jest.MockedFunction<typeof SleeperAPI.getLeague>;
@@ -15,13 +15,15 @@ const mockGetMatchups = SleeperAPI.getMatchups as jest.MockedFunction<
 >;
 const mockGetRosters = SleeperAPI.getRosters as jest.MockedFunction<typeof SleeperAPI.getRosters>;
 const mockGetUsers = SleeperAPI.getUsers as jest.MockedFunction<typeof SleeperAPI.getUsers>;
-
-// Mutable player store shared by calculateOptimalScore unit tests and
-// computeEfficiency integration tests (via FantasyAPI.getPlayers → sleeperPlayers).
-const mockSleeperPlayers = playerUtils.sleeperPlayers as Record<
-  string,
-  { fantasy_positions: string[]; position: string }
+const mockLoadSleeperPlayers = playerUtils.loadSleeperPlayers as jest.MockedFunction<
+  typeof playerUtils.loadSleeperPlayers
 >;
+
+/*
+ * Mutable player store shared by calculateOptimalScore unit tests and
+ * computeEfficiency integration tests (via FantasyAPI.getPlayers → loadSleeperPlayers).
+ */
+const mockSleeperPlayers: Record<string, { fantasy_positions: string[]; position: string }> = {};
 
 // Convenience helper for direct calculateOptimalScore tests.
 function makePlayers(
@@ -41,6 +43,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   // Clear the mock players between tests
   Object.keys(mockSleeperPlayers).forEach((k) => delete mockSleeperPlayers[k]);
+  mockLoadSleeperPlayers.mockResolvedValue(mockSleeperPlayers);
 });
 
 // ---------------------------------------------------------------------------
