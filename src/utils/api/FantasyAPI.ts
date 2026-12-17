@@ -19,10 +19,13 @@ import type {
   Transactions,
   BracketMatchup,
 } from "../../types/sleeperTypes";
-import { sleeperPlayers } from "../playerUtils";
+import { loadSleeperPlayers } from "../playerUtils";
+import { getPlatform, getPlatformLeagueId } from "./platform";
 import * as SleeperAPI from "./SleeperAPI";
 import * as ESPNAdapter from "./ESPNAdapter";
 import * as YahooAdapter from "./YahooAdapter";
+
+export { getPlatform, getPlatformLeagueId };
 
 /**
  * Minimal player record shared by Sleeper, ESPN, and Yahoo data sources.
@@ -38,34 +41,12 @@ export interface GenericPlayer {
   photo_url?: string;
 }
 
-/**
- * Check whether a league ID belongs to an ESPN league.
- */
 function isEspn(leagueId: string): boolean {
-  return leagueId.startsWith("espn_");
+  return getPlatform(leagueId) === "espn";
 }
 
-/**
- * Check whether a league ID belongs to a Yahoo league.
- */
 function isYahoo(leagueId: string): boolean {
-  return leagueId.startsWith("yahoo_");
-}
-
-/**
- * Derive the platform from a namespaced league ID.
- */
-export function getPlatform(leagueId: string): "sleeper" | "espn" | "yahoo" {
-  if (isYahoo(leagueId)) return "yahoo";
-  if (isEspn(leagueId)) return "espn";
-  return "sleeper";
-}
-
-/**
- * Strip the platform prefix, returning the raw ID used by the platform's own API.
- */
-export function getPlatformLeagueId(leagueId: string): string {
-  return leagueId.replace(/^(espn_|yahoo_)/, "");
+  return getPlatform(leagueId) === "yahoo";
 }
 
 /**
@@ -186,13 +167,14 @@ export const getPlayers = async (
 ): Promise<Record<string, GenericPlayer>> => {
   if (isYahoo(leagueId)) return YahooAdapter.getPlayers(leagueId, week);
   if (isEspn(leagueId)) return ESPNAdapter.getPlayers(leagueId, week);
-  // Sleeper: project the locally-loaded JSON into GenericPlayer shape.
+  // Sleeper: project the lazily-loaded JSON into GenericPlayer shape.
+  const sleeperPlayers = await loadSleeperPlayers();
   const result: Record<string, GenericPlayer> = {};
   for (const [id, player] of Object.entries(sleeperPlayers)) {
     result[id] = {
-      full_name: player.full_name,
-      position: player.position,
-      fantasy_positions: player.fantasy_positions,
+      full_name: player.full_name ?? null,
+      position: player.position ?? null,
+      fantasy_positions: player.fantasy_positions ?? null,
     };
   }
   return result;

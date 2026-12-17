@@ -1,38 +1,90 @@
-import { Player } from "../types/sleeperTypes";
+export interface TrimmedSleeperPlayer {
+  full_name?: string | null;
+  position?: string | null;
+  fantasy_positions?: string[] | null;
+  team?: string | null;
+  espn_id?: number | string | null;
+  yahoo_id?: number | string | null;
+}
 
-// Import the players data
-export const sleeperPlayers: {
-  [key: string]: Player;
-} = require("./api/sleeper_players.json");
+let _sleeperPlayersCache: Record<string, TrimmedSleeperPlayer> | null = null;
+let _sleeperPlayersPromise: Promise<Record<string, TrimmedSleeperPlayer>> | null = null;
+let _espnToSleeperIdCache: Record<string, string> | null = null;
+let _yahooToSleeperIdCache: Record<string, string> | null = null;
 
-// Reverse map: ESPN player ID (string) → Sleeper player ID (string)
-// Built once at module load from sleeperPlayers.espn_id field.
-export const espnToSleeperId: Record<string, string> = Object.entries(sleeperPlayers).reduce<
-  Record<string, string>
->((acc, [sleeperId, player]) => {
-  if (player.espn_id != null) {
-    acc[String(player.espn_id)] = sleeperId;
+/**
+ * Lazily load and cache the trimmed Sleeper player map on first use.
+ */
+export async function loadSleeperPlayers(): Promise<Record<string, TrimmedSleeperPlayer>> {
+  if (_sleeperPlayersCache) return _sleeperPlayersCache;
+  if (!_sleeperPlayersPromise) {
+    _sleeperPlayersPromise = import(
+      /* webpackChunkName: "sleeper-players" */ "./api/sleeper_players.json"
+    )
+      .then((mod) => {
+        const data = ((mod as { default?: Record<string, TrimmedSleeperPlayer> }).default ??
+          mod) as Record<string, TrimmedSleeperPlayer>;
+        _sleeperPlayersCache = data;
+        return data;
+      })
+      .catch((err) => {
+        _sleeperPlayersPromise = null;
+        throw err;
+      });
   }
-  return acc;
-}, {});
+  return _sleeperPlayersPromise;
+}
 
-// Reverse map: Yahoo player ID (string) → Sleeper player ID (string)
-// Built once at module load from sleeperPlayers.yahoo_id field.
-export const yahooToSleeperId: Record<string, string> = Object.entries(sleeperPlayers).reduce<
-  Record<string, string>
->((acc, [sleeperId, player]) => {
-  if (player.yahoo_id != null) {
-    acc[String(player.yahoo_id)] = sleeperId;
+/**
+ * Lazily build and cache the ESPN player ID → Sleeper player ID reverse map.
+ */
+export async function getEspnToSleeperId(): Promise<Record<string, string>> {
+  if (_espnToSleeperIdCache) return _espnToSleeperIdCache;
+  const players = await loadSleeperPlayers();
+  const map: Record<string, string> = {};
+  for (const [sleeperId, player] of Object.entries(players)) {
+    if (player.espn_id != null) {
+      map[String(player.espn_id)] = sleeperId;
+    }
   }
-  return acc;
-}, {});
+  _espnToSleeperIdCache = map;
+  return map;
+}
 
-// Get player photo URL.
-// Pass isEspn=true for ESPN leagues so unmapped players (whose IDs are raw
-// ESPN numeric IDs not present in sleeperPlayers) get the ESPN CDN photo.
-// Mapped ESPN/Yahoo players already use Sleeper IDs and continue using Sleeper CDN.
-// Pass espnTeamAbbrev (e.g. "buf") for ESPN DEF entries to use the NFL team
-// logo CDN instead of the player headshot CDN.
+/**
+ * Lazily build and cache the Yahoo player ID → Sleeper player ID reverse map.
+ */
+export async function getYahooToSleeperId(): Promise<Record<string, string>> {
+  if (_yahooToSleeperIdCache) return _yahooToSleeperIdCache;
+  const players = await loadSleeperPlayers();
+  const map: Record<string, string> = {};
+  for (const [sleeperId, player] of Object.entries(players)) {
+    if (player.yahoo_id != null) {
+      map[String(player.yahoo_id)] = sleeperId;
+    }
+  }
+  _yahooToSleeperIdCache = map;
+  return map;
+}
+
+/**
+ * Reset lazy caches (intended for unit tests only).
+ */
+export function _resetPlayerUtilsCacheForTests(): void {
+  _sleeperPlayersCache = null;
+  _sleeperPlayersPromise = null;
+  _espnToSleeperIdCache = null;
+  _yahooToSleeperIdCache = null;
+}
+
+/*
+ * Get player photo URL.
+ * Pass isEspn=true for ESPN leagues so unmapped players (whose IDs are raw
+ * ESPN numeric IDs not present in sleeperPlayers) get the ESPN CDN photo.
+ * Mapped ESPN/Yahoo players already use Sleeper IDs and continue using Sleeper CDN.
+ * Pass espnTeamAbbrev (e.g. "buf") for ESPN DEF entries to use the NFL team
+ * logo CDN instead of the player headshot CDN.
+ */
 export const getPlayerPhoto = (
   playerId: string,
   isEspn?: boolean,
@@ -42,7 +94,7 @@ export const getPlayerPhoto = (
     return `https://a.espncdn.com/i/teamlogos/nfl/500/${espnTeamAbbrev}.png`;
   }
   if (/^\d+$/.test(playerId)) {
-    if (isEspn && !sleeperPlayers[playerId]) {
+    if (isEspn && !_sleeperPlayersCache?.[playerId]) {
       return `https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/${playerId}.png&w=350&h=254`;
     }
     return `https://sleepercdn.com/content/nfl/players/${playerId}.jpg`;
@@ -50,7 +102,7 @@ export const getPlayerPhoto = (
   return `https://sleepercdn.com/images/team_logos/nfl/${playerId.toLowerCase()}.png`;
 };
 
-// Get position sort order for consistent player sorting
+/** Get position sort order for consistent player sorting. */
 export const getPositionSortOrder = (position: string | null): number => {
   const positionOrder: { [key: string]: number } = {
     QB: 1,
@@ -63,7 +115,7 @@ export const getPositionSortOrder = (position: string | null): number => {
   return position ? positionOrder[position] || 99 : 99;
 };
 
-// Sort players by their positions
+/** Sort players by their positions. */
 export const sortPlayersByPosition = (
   playerIds: string[],
   playerMap: Record<string, { position: string | null }>

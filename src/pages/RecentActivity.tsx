@@ -3,7 +3,8 @@ import { useParams } from "react-router-dom";
 import styled, { useTheme } from "styled-components";
 import { getTransactions, getLeague, getRosters, getUsers } from "../utils/api/FantasyAPI";
 import { Transactions, League } from "../types/sleeperTypes";
-import { sleeperPlayers, getPlayerPhoto } from "../utils/playerUtils";
+import { getPlayerPhoto } from "../utils/playerUtils";
+import { usePlayerMap } from "../hooks/usePlayerMap";
 import {
   PlayerPhoto,
   PlayerPosition,
@@ -140,6 +141,7 @@ const TradeFaab = styled.div`
 const RecentActivity = () => {
   const { leagueId } = useParams();
   const theme = useTheme();
+  const players = usePlayerMap(leagueId || "");
   const [transactions, setTransactions] = useState<Transactions[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -324,14 +326,14 @@ const RecentActivity = () => {
                     <div>
                       {details.adds.map((playerId) => (
                         <PlayerRow key={playerId}>
-                          <PlayerPosition position={sleeperPlayers[playerId]?.position || "FLEX"}>
-                            {sleeperPlayers[playerId]?.position || "FLEX"}
+                          <PlayerPosition position={players[playerId]?.position || "FLEX"}>
+                            {players[playerId]?.position || "FLEX"}
                           </PlayerPosition>
                           <PlayerPhoto
                             src={getPlayerPhoto(playerId)}
-                            alt={sleeperPlayers[playerId]?.full_name || "Unknown Player"}
+                            alt={players[playerId]?.full_name || "Unknown Player"}
                           />
-                          <PlayerName>{sleeperPlayers[playerId]?.full_name}</PlayerName>
+                          <PlayerName>{players[playerId]?.full_name}</PlayerName>
                         </PlayerRow>
                       ))}
                     </div>
@@ -420,15 +422,15 @@ const RecentActivity = () => {
                     <ActionContent>
                       {Object.entries(transaction.adds).map(([playerId]) => (
                         <PlayerRow key={playerId}>
-                          <PlayerPosition position={sleeperPlayers[playerId]?.position || "FLEX"}>
-                            {sleeperPlayers[playerId]?.position || "FLEX"}
+                          <PlayerPosition position={players[playerId]?.position || "FLEX"}>
+                            {players[playerId]?.position || "FLEX"}
                           </PlayerPosition>
                           <PlayerPhoto
                             src={getPlayerPhoto(playerId)}
-                            alt={sleeperPlayers[playerId]?.full_name || "Unknown Player"}
+                            alt={players[playerId]?.full_name || "Unknown Player"}
                           />
                           <PlayerName>
-                            {sleeperPlayers[playerId]?.full_name}
+                            {players[playerId]?.full_name}
                             {transaction.type === "waiver" &&
                               Number(transaction.settings?.waiver_bid) > 0 && (
                                 <span style={{ color: theme.text, marginLeft: "8px" }}>
@@ -446,14 +448,14 @@ const RecentActivity = () => {
                     <ActionContent>
                       {Object.entries(transaction.drops).map(([playerId]) => (
                         <PlayerRow key={playerId}>
-                          <PlayerPosition position={sleeperPlayers[playerId]?.position || "FLEX"}>
-                            {sleeperPlayers[playerId]?.position || "FLEX"}
+                          <PlayerPosition position={players[playerId]?.position || "FLEX"}>
+                            {players[playerId]?.position || "FLEX"}
                           </PlayerPosition>
                           <PlayerPhoto
                             src={getPlayerPhoto(playerId)}
-                            alt={sleeperPlayers[playerId]?.full_name || "Unknown Player"}
+                            alt={players[playerId]?.full_name || "Unknown Player"}
                           />
-                          <PlayerName>{sleeperPlayers[playerId]?.full_name}</PlayerName>
+                          <PlayerName>{players[playerId]?.full_name}</PlayerName>
                         </PlayerRow>
                       ))}
                     </ActionContent>
