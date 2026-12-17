@@ -296,6 +296,10 @@ export interface SubmissionDoc {
   leagueId: string;
   /** Timestamp when the submission was created. */
   createdAt: Timestamp;
+  /** Editor moderation flag: hidden submissions stay stored but are omitted from reader views. */
+  hidden?: boolean;
+  /** Editor-assigned display position (0-based). Null/unset sorts chronologically after ordered items. */
+  sortOrder?: number | null;
 }
 
 /**

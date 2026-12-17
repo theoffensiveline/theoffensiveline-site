@@ -9,7 +9,12 @@ import { useEditor, EditorContent, Node, mergeAttributes } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
-import { getImageUrl, getVideoUrl } from "../../utils/submissionUtils";
+import {
+  compressImageToDataUrl,
+  getImageUrl,
+  getVideoUrl,
+  isImageDataUrl,
+} from "../../utils/submissionUtils";
 
 type TiptapDoc = Record<string, unknown>;
 
@@ -62,7 +67,8 @@ function withMediaNodes(doc: TiptapDoc): TiptapDoc {
     }
     const sole = n.content?.length === 1 ? n.content[0] : undefined;
     if (n.type === "paragraph" && sole?.type === "text" && sole.text) {
-      const imageUrl = getImageUrl(sole.text);
+      const imageUrl =
+        getImageUrl(sole.text) ?? (isImageDataUrl(sole.text.trim()) ? sole.text.trim() : null);
       if (imageUrl) {
         changed = true;
         return { type: "image", attrs: { src: imageUrl } };
@@ -78,8 +84,21 @@ function withMediaNodes(doc: TiptapDoc): TiptapDoc {
   return changed ? { ...doc, content: next } : doc;
 }
 
-const EditorFrame = styled.div`
-  border: 1px solid ${({ theme }: any) => theme.neutral3}66;
+const UploadError = styled.div`
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #d93025;
+  border-top: 1px solid ${({ theme }: any) => theme.neutral3}44;
+`;
+
+const HiddenFileInput = styled.input`
+  display: none;
+`;
+
+const EditorFrame = styled.div<{ $dragging?: boolean }>`
+  border: 1px solid
+    ${({ theme, $dragging }: any) =>
+      $dragging ? theme.primary || "#2563eb" : `${theme.neutral3}66`};
   border-radius: 8px;
   background-color: ${({ theme }: any) => theme.background};
 
@@ -161,7 +180,34 @@ const ViewBody = styled.div`
   }
 `;
 
-const extensions = [StarterKit, Link.configure({ openOnClick: false }), Image, Video];
+const extensions = [
+  StarterKit,
+  Link.configure({ openOnClick: false }),
+  Image.configure({ allowBase64: true }),
+  Video,
+];
+
+function getClipboardImageFile(clipboardData: DataTransfer | null | undefined): File | null {
+  if (!clipboardData) return null;
+  if (clipboardData.files && clipboardData.files.length > 0) {
+    const match = Array.from(clipboardData.files).find((f) => f.type.startsWith("image/"));
+    if (match) return match;
+  }
+  if (clipboardData.items) {
+    for (const item of Array.from(clipboardData.items)) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) return file;
+      }
+    }
+  }
+  return null;
+}
+
+function getDraggedImageFile(dataTransfer: DataTransfer | null | undefined): File | null {
+  if (!dataTransfer?.files || dataTransfer.files.length === 0) return null;
+  return Array.from(dataTransfer.files).find((f) => f.type.startsWith("image/")) ?? null;
+}
 
 interface RichTextEditorProps {
   content: TiptapDoc | undefined;
@@ -174,15 +220,80 @@ export function RichTextEditor({
   onChange,
   disabled = false,
 }: RichTextEditorProps): React.ReactElement {
+  const [dragging, setDragging] = React.useState(false);
+  const [uploading, setUploading] = React.useState(false);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const dragDepthRef = React.useRef(0);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const editorRef = React.useRef<ReturnType<typeof useEditor> | null>(null);
+  const disabledRef = React.useRef(disabled);
+  disabledRef.current = disabled;
+
+  const insertImageFile = React.useCallback(async (file: File) => {
+    const currentEditor = editorRef.current;
+    if (disabledRef.current || !currentEditor) return;
+    if (!file.type.startsWith("image/")) {
+      setUploadError("Please select an image file.");
+      return;
+    }
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(file, {
+        maxDimension: 1200,
+        maxDataUrlLength: 220_000,
+      });
+      currentEditor.chain().focus().setImage({ src: dataUrl }).run();
+    } catch (err) {
+      setUploadError(
+        err instanceof Error && err.message ? err.message : "Could not process image."
+      );
+    } finally {
+      setUploading(false);
+    }
+  }, []);
+
+  const insertImageFileRef = React.useRef(insertImageFile);
+  insertImageFileRef.current = insertImageFile;
+
   const editor = useEditor({
     extensions,
     content: withMediaNodes(content ?? EMPTY_DOC),
     editable: !disabled,
     onUpdate: ({ editor: e }) => onChange(e.getJSON() as TiptapDoc),
     editorProps: {
-      // Bare image or video URL on the clipboard → media node at the cursor,
-      // same as submissions. Anything else falls through to the default paste.
+      attributes: {
+        role: "textbox",
+        "aria-label": "Section editor",
+      },
+      /*
+       * Handle dropped image files, clipboard image files, and bare image/video
+       * URLs at the cursor. Anything else falls through to ProseMirror defaults.
+       */
+      handleDrop: (_view, event, _slice, moved) => {
+        dragDepthRef.current = 0;
+        setDragging(false);
+        if (moved || disabledRef.current) return false;
+        const files = event.dataTransfer?.files;
+        if (!files || files.length === 0) return false;
+        event.preventDefault();
+        const imageFile = getDraggedImageFile(event.dataTransfer);
+        if (!imageFile) {
+          setUploadError("Please select an image file.");
+          return true;
+        }
+        void insertImageFileRef.current(imageFile);
+        return true;
+      },
       handlePaste: (view, event) => {
+        if (!disabledRef.current) {
+          const imageFile = getClipboardImageFile(event.clipboardData);
+          if (imageFile) {
+            event.preventDefault();
+            void insertImageFileRef.current(imageFile);
+            return true;
+          }
+        }
         const text = event.clipboardData?.getData("text/plain").trim() ?? "";
         const imageUrl = getImageUrl(text);
         if (imageUrl) {
@@ -251,8 +362,61 @@ export function RichTextEditor({
       .run();
   };
 
+  editorRef.current = editor;
+
+  function handleDragEnter(e: React.DragEvent): void {
+    if (disabled) return;
+    if (e.dataTransfer?.types?.includes("Files")) {
+      dragDepthRef.current += 1;
+      setDragging(true);
+    }
+  }
+
+  function handleDragOver(e: React.DragEvent): void {
+    if (!disabled && e.dataTransfer?.types?.includes("Files")) {
+      e.preventDefault();
+    }
+  }
+
+  function handleDragLeave(): void {
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  }
+
+  function handleDrop(e: React.DragEvent): void {
+    dragDepthRef.current = 0;
+    setDragging(false);
+    if (disabled || e.defaultPrevented) return;
+    if (!e.dataTransfer?.files || e.dataTransfer.files.length === 0) return;
+    e.preventDefault();
+    const imageFile = getDraggedImageFile(e.dataTransfer);
+    if (!imageFile) {
+      setUploadError("Please select an image file.");
+      return;
+    }
+    void insertImageFile(imageFile);
+  }
+
   return (
-    <EditorFrame>
+    <EditorFrame
+      data-testid="rich-text-frame"
+      $dragging={dragging}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <HiddenFileInput
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        aria-label="Upload image file"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void insertImageFile(file);
+        }}
+      />
       {!disabled && editor && (
         <Toolbar>
           <ToolButton
@@ -272,8 +436,15 @@ export function RichTextEditor({
           <ToolButton type="button" $active={editor.isActive("link")} onClick={setLink}>
             Link
           </ToolButton>
+          <ToolButton
+            type="button"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {uploading ? "Uploading…" : "Upload image"}
+          </ToolButton>
           <ToolButton type="button" onClick={setImage}>
-            Image
+            Image URL
           </ToolButton>
           <ToolButton type="button" onClick={setVideo}>
             Video
@@ -281,6 +452,7 @@ export function RichTextEditor({
         </Toolbar>
       )}
       <EditorContent editor={editor} />
+      {uploadError && <UploadError role="alert">{uploadError}</UploadError>}
     </EditorFrame>
   );
 }

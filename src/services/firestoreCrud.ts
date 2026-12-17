@@ -28,6 +28,7 @@ import {
   arrayUnion,
   arrayRemove,
   runTransaction,
+  writeBatch,
   Timestamp,
 } from "firebase/firestore";
 import { db } from "../firebase";
@@ -434,6 +435,30 @@ export async function addSubmission(
  * @param issueId - Issue document ID (weekly or ad-hoc form)
  * @returns Array of submission documents with their IDs.
  */
+/**
+ * Sort submissions by editor-assigned `sortOrder` ascending, keeping unordered
+ * submissions after ordered ones in their existing (chronological) order.
+ */
+export function sortSubmissions<T extends { sortOrder?: number | null }>(items: T[]): T[] {
+  return items
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) => {
+      const aHas = typeof a.item.sortOrder === "number";
+      const bHas = typeof b.item.sortOrder === "number";
+      if (aHas && bHas) {
+        const diff = (a.item.sortOrder as number) - (b.item.sortOrder as number);
+        return diff !== 0 ? diff : a.idx - b.idx;
+      }
+      if (aHas) return -1;
+      if (bHas) return 1;
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.item);
+}
+
+/**
+ * Fetch all submissions for an issue, sorted by editor sortOrder then createdAt ascending.
+ */
 export async function getSubmissions(
   newsletterId: string,
   issueId: string
@@ -443,7 +468,40 @@ export async function getSubmissions(
     orderBy("createdAt", "asc")
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as SubmissionDoc) }));
+  return sortSubmissions(snap.docs.map((d) => ({ id: d.id, ...(d.data() as SubmissionDoc) })));
+}
+
+/**
+ * Editor moderation update (hide/show or set explicit sortOrder) on a submission.
+ */
+export async function moderateSubmission(
+  newsletterId: string,
+  issueId: string,
+  submissionId: string,
+  fields: { hidden?: boolean; sortOrder?: number | null }
+): Promise<void> {
+  await updateDoc(
+    doc(db, "newsletters", newsletterId, "issues", issueId, "submissions", submissionId),
+    fields
+  );
+}
+
+/**
+ * Persist a 0-based `sortOrder` across the given submission IDs in an atomic batch.
+ */
+export async function reorderSubmissions(
+  newsletterId: string,
+  issueId: string,
+  orderedSubmissionIds: string[]
+): Promise<void> {
+  const batch = writeBatch(db);
+  orderedSubmissionIds.forEach((submissionId, index) => {
+    batch.update(
+      doc(db, "newsletters", newsletterId, "issues", issueId, "submissions", submissionId),
+      { sortOrder: index }
+    );
+  });
+  await batch.commit();
 }
 
 /**
