@@ -31,6 +31,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 };
 
+export const useOptionalTheme = (): ThemeContextType | undefined => useContext(ThemeContext);
+
 export const useTheme = () => {
   const context = useContext(ThemeContext);
   if (!context) {

@@ -33,9 +33,39 @@ function hasImageWithSrc(doc: any, expectedSrc: string): boolean {
   return false;
 }
 
+function hasTweetNode(doc: any, expectedTweetId: string, expectedUrl: string): boolean {
+  if (!doc || typeof doc !== "object") return false;
+  if (
+    doc.type === "tweet" &&
+    doc.attrs?.tweetId === expectedTweetId &&
+    doc.attrs?.url === expectedUrl
+  ) {
+    return true;
+  }
+  if (Array.isArray(doc.content)) {
+    return doc.content.some((child: any) => hasTweetNode(child, expectedTweetId, expectedUrl));
+  }
+  return false;
+}
+
+const mockCreateTweet = jest.fn();
+
 describe("RichTextEditor & RichTextView", () => {
+  const originalTwttr = window.twttr;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCreateTweet.mockImplementation(async () => document.createElement("div"));
+    window.twttr = {
+      widgets: {
+        createTweet: mockCreateTweet,
+      },
+    };
+  });
+
+  afterEach(() => {
+    window.twttr = originalTwttr;
+    jest.restoreAllMocks();
   });
 
   it("uploads an image selected via file picker, compresses it, and inserts it into the doc", async () => {
@@ -160,5 +190,143 @@ describe("RichTextEditor & RichTextView", () => {
 
     const img = await screen.findByRole("img");
     expect(img).toHaveAttribute("src", dataUrl);
+  });
+
+  it("pastes a bare tweet URL into RichTextEditor as a tweet node", async () => {
+    const tweetUrl = "https://x.com/user/status/123456789?s=20";
+    const handleChange = jest.fn();
+
+    render(
+      <ThemeProvider theme={testTheme as any}>
+        <RichTextEditor content={undefined} onChange={handleChange} />
+      </ThemeProvider>
+    );
+
+    const proseMirror = screen.getByRole("textbox", { name: "Section editor" });
+    fireEvent.paste(proseMirror, {
+      clipboardData: {
+        files: [],
+        getData: (type: string) => (type === "text/plain" ? tweetUrl : ""),
+      },
+    });
+
+    await waitFor(() => {
+      const calls = handleChange.mock.calls.map((c) => c[0]);
+      expect(calls.some((doc) => hasTweetNode(doc, "123456789", tweetUrl))).toBe(true);
+    });
+    expect(screen.getByTestId("tweet-embed-123456789")).toBeInTheDocument();
+  });
+
+  it("inserts a tweet via toolbar button and rejects invalid URLs", async () => {
+    const validUrl = "https://x.com/nfl/status/987654321";
+    const handleChange = jest.fn();
+    const promptSpy = jest.spyOn(window, "prompt");
+
+    render(
+      <ThemeProvider theme={testTheme as any}>
+        <RichTextEditor content={undefined} onChange={handleChange} />
+      </ThemeProvider>
+    );
+
+    const tweetBtn = screen.getByRole("button", { name: "Tweet" });
+
+    promptSpy.mockReturnValueOnce("https://example.com/not-a-tweet");
+    fireEvent.click(tweetBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Please enter a valid X/Twitter post URL."
+    );
+
+    promptSpy.mockReturnValueOnce(validUrl);
+    fireEvent.click(tweetBtn);
+    await waitFor(() => {
+      const calls = handleChange.mock.calls.map((c) => c[0]);
+      expect(calls.some((doc) => hasTweetNode(doc, "987654321", validUrl))).toBe(true);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("retroactively upgrades auto-linked bare tweet URLs (including trailing space and hardBreak) in RichTextView", async () => {
+    const tweetUrl1 = "https://x.com/user/status/111222333";
+    const tweetUrl2 = "https://x.com/user/status/444555666";
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: tweetUrl1,
+              marks: [{ type: "link", attrs: { href: tweetUrl1 } }],
+            },
+            { type: "text", text: " " },
+          ],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Look at this:" },
+            { type: "hardBreak" },
+            {
+              type: "text",
+              text: tweetUrl2,
+              marks: [{ type: "link", attrs: { href: tweetUrl2 } }],
+            },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ThemeProvider theme={testTheme as any}>
+        <RichTextView content={doc} />
+      </ThemeProvider>
+    );
+
+    await waitFor(() =>
+      expect(mockCreateTweet).toHaveBeenCalledWith("111222333", expect.any(HTMLElement), {
+        theme: "light",
+      })
+    );
+    await waitFor(() =>
+      expect(mockCreateTweet).toHaveBeenCalledWith("444555666", expect.any(HTMLElement), {
+        theme: "light",
+      })
+    );
+    expect(screen.getByTestId("tweet-embed-111222333")).toBeInTheDocument();
+    expect(screen.getByTestId("tweet-embed-444555666")).toBeInTheDocument();
+    expect(screen.getByText("Look at this:")).toBeInTheDocument();
+  });
+
+  it("keeps inline tweet links inside prose sentences as plain anchor links", async () => {
+    const tweetUrl = "https://x.com/user/status/123";
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "After " },
+            {
+              type: "text",
+              text: "this tweet",
+              marks: [{ type: "link", attrs: { href: tweetUrl } }],
+            },
+            { type: "text", text: ", chaos ensued" },
+          ],
+        },
+      ],
+    };
+
+    render(
+      <ThemeProvider theme={testTheme as any}>
+        <RichTextView content={doc} />
+      </ThemeProvider>
+    );
+
+    const link = await screen.findByRole("link", { name: "this tweet" });
+    expect(link).toHaveAttribute("href", tweetUrl);
+    expect(screen.queryByTestId("tweet-embed-123")).not.toBeInTheDocument();
+    expect(mockCreateTweet).not.toHaveBeenCalled();
   });
 });
