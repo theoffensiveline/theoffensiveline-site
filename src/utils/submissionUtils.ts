@@ -69,7 +69,7 @@ export function getTweetId(s: string): string | null {
   const trimmed = s.trim();
   if (trimmed.length === 0 || /\s/.test(trimmed)) return null;
   const match =
-    /^https?:\/\/(?:www\.|mobile\.)?(?:twitter\.com|x\.com)\/[A-Za-z0-9_]+\/status(?:es)?\/(\d+)/i.exec(
+    /^https?:\/\/(?:www\.|mobile\.)?(?:twitter\.com|x\.com)\/(?:i\/web|[A-Za-z0-9_]+)\/status(?:es)?\/(\d+)/i.exec(
       trimmed
     );
   return match ? match[1] : null;

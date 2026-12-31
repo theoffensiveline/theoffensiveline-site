@@ -3,6 +3,7 @@ import {
   isImageUrl,
   getVideoUrl,
   isVideoUrl,
+  getTweetId,
   getInstagramEmbedUrl,
   getTikTokEmbedData,
   isTikTokUrl,
@@ -69,6 +70,24 @@ describe("getVideoUrl / isVideoUrl", () => {
     expect(getVideoUrl("video.mp4")).toBeNull();
     expect(getVideoUrl("")).toBeNull();
     expect(isVideoUrl("https://imgur.com/BTwZVEq")).toBe(false);
+  });
+});
+
+describe("getTweetId", () => {
+  it("extracts tweet IDs from x.com, twitter.com, mobile, and i/web status URLs", () => {
+    expect(getTweetId("https://x.com/user/status/123456789")).toBe("123456789");
+    expect(getTweetId("https://twitter.com/user/status/987654321?s=46")).toBe("987654321");
+    expect(getTweetId("https://mobile.x.com/user/status/555666777")).toBe("555666777");
+    expect(getTweetId("https://www.twitter.com/user/statuses/111222333")).toBe("111222333");
+    expect(getTweetId("https://x.com/i/web/status/444555666?s=20")).toBe("444555666");
+  });
+
+  it("rejects non-status URLs and strings with surrounding prose", () => {
+    expect(getTweetId("https://x.com/user")).toBeNull();
+    expect(getTweetId("https://x.com/i/bookmarks")).toBeNull();
+    expect(getTweetId("check this out https://x.com/user/status/123456789")).toBeNull();
+    expect(getTweetId("https://x.com/user/status/123456789 wild")).toBeNull();
+    expect(getTweetId("")).toBeNull();
   });
 });
 

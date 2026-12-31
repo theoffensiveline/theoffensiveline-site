@@ -5,16 +5,27 @@
  */
 import React from "react";
 import styled from "styled-components";
-import { useEditor, EditorContent, Node, mergeAttributes } from "@tiptap/react";
+import {
+  useEditor,
+  EditorContent,
+  Node,
+  mergeAttributes,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  type NodeViewProps,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import {
   compressImageToDataUrl,
   getImageUrl,
+  getTweetId,
   getVideoUrl,
+  isBareUrl,
   isImageDataUrl,
 } from "../../utils/submissionUtils";
+import { TweetEmbed } from "./TweetEmbed";
 
 type TiptapDoc = Record<string, unknown>;
 
@@ -42,44 +53,211 @@ const Video = Node.create({
   },
 });
 
+function normalizeTweetAttrs(
+  rawTweetId: unknown,
+  rawUrl: unknown
+): { tweetId: string | null; safeUrl: string } {
+  const tweetId = typeof rawTweetId === "string" && /^\d+$/.test(rawTweetId) ? rawTweetId : null;
+  const safeUrl =
+    typeof rawUrl === "string" && getTweetId(rawUrl)
+      ? rawUrl.trim()
+      : tweetId
+        ? `https://x.com/i/status/${tweetId}`
+        : "";
+  return { tweetId, safeUrl };
+}
+
+function TweetNodeView({ node, selected }: NodeViewProps): React.ReactElement {
+  const { tweetId, safeUrl } = normalizeTweetAttrs(node.attrs.tweetId, node.attrs.url);
+  return (
+    <NodeViewWrapper
+      data-tweet-node=""
+      className={selected ? "ProseMirror-selectednode" : undefined}
+      contentEditable={false}
+    >
+      {tweetId ? <TweetEmbed tweetId={tweetId} url={safeUrl} /> : null}
+    </NodeViewWrapper>
+  );
+}
+
+const Tweet = Node.create({
+  name: "tweet",
+  group: "block",
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      tweetId: { default: null },
+      url: { default: null },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: "div[data-tweet-node][data-tweet-id]",
+        getAttrs: (el) => {
+          if (!(el instanceof HTMLElement)) return false;
+          const { tweetId, safeUrl } = normalizeTweetAttrs(
+            el.getAttribute("data-tweet-id"),
+            el.getAttribute("data-tweet-url")
+          );
+          if (!tweetId) return false;
+          return { tweetId, url: safeUrl };
+        },
+      },
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const { tweetId, safeUrl } = normalizeTweetAttrs(HTMLAttributes.tweetId, HTMLAttributes.url);
+    if (!tweetId) {
+      return ["div", { "data-tweet-node": "" }];
+    }
+    return [
+      "div",
+      mergeAttributes({
+        "data-tweet-node": "",
+        "data-tweet-id": tweetId,
+        "data-tweet-url": safeUrl,
+      }),
+    ];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(TweetNodeView);
+  },
+});
+
+interface TiptapMark {
+  type?: string;
+  attrs?: { href?: string };
+}
+
+interface TiptapNode {
+  type?: string;
+  text?: string;
+  attrs?: { src?: string };
+  marks?: TiptapMark[];
+  content?: TiptapNode[];
+}
+
+function classifyMediaLine(inlineNodes: TiptapNode[]): TiptapDoc | null {
+  if (inlineNodes.length === 0 || inlineNodes.some((c) => c.type !== "text")) {
+    return null;
+  }
+  const lineText = inlineNodes
+    .map((c) => c.text ?? "")
+    .join("")
+    .trim();
+  if (!lineText) return null;
+
+  const imageUrl = getImageUrl(lineText) ?? (isImageDataUrl(lineText) ? lineText : null);
+  if (imageUrl) {
+    return { type: "image", attrs: { src: imageUrl } };
+  }
+  const videoUrl = getVideoUrl(lineText);
+  if (videoUrl) {
+    return { type: "video", attrs: { src: videoUrl } };
+  }
+  const tweetId = getTweetId(lineText);
+  if (tweetId) {
+    return { type: "tweet", attrs: { tweetId, url: lineText } };
+  }
+
+  // Handle display-shortened bare tweet links (e.g. "x.com/user/status/123" linked to https://x.com/...)
+  // while leaving custom prose links like "this tweet" untouched.
+  const nonEmptyNodes = inlineNodes.filter((c) => (c.text ?? "").trim().length > 0);
+  if (nonEmptyNodes.length > 0) {
+    const firstHref =
+      nonEmptyNodes[0].marks?.length === 1 && nonEmptyNodes[0].marks[0].type === "link"
+        ? nonEmptyNodes[0].marks[0].attrs?.href
+        : undefined;
+    const allShareLink =
+      typeof firstHref === "string" &&
+      nonEmptyNodes.every(
+        (c) =>
+          c.marks?.length === 1 &&
+          c.marks[0].type === "link" &&
+          c.marks[0].attrs?.href === firstHref
+      );
+    if (allShareLink) {
+      const hrefTweetId = getTweetId(firstHref);
+      const withoutScheme = lineText.replace(/^https?:\/\//i, "");
+      if (hrefTweetId && /^(?:www\.|mobile\.)?(?:twitter\.com|x\.com)\/\S+$/i.test(withoutScheme)) {
+        return { type: "tweet", attrs: { tweetId: hrefTweetId, url: firstHref.trim() } };
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
- * Rewrites paragraphs that contain nothing but a bare image or video URL into
- * image/video nodes — same contract as submission text (#submit). Also upgrades
- * image nodes whose `src` is a video URL into video nodes.
+ * Rewrites paragraphs (or hardBreak-separated lines within a paragraph) that
+ * contain nothing but a bare image, video, or tweet URL into media/tweet nodes
+ * — same contract as submission text (#submit). Also upgrades image/video nodes
+ * whose `src` is a video or tweet URL.
  */
 function withMediaNodes(doc: TiptapDoc): TiptapDoc {
   const content = doc.content;
   if (!Array.isArray(content)) return doc;
   let changed = false;
-  const next = content.map((node) => {
-    const n = node as {
-      type?: string;
-      attrs?: { src?: string };
-      content?: { type?: string; text?: string }[];
-    };
-    if (n.type === "image" && n.attrs?.src) {
-      const videoUrl = getVideoUrl(n.attrs.src);
-      if (videoUrl) {
+  const next = content.flatMap((node) => {
+    const n = node as TiptapNode;
+    if ((n.type === "image" || n.type === "video") && n.attrs?.src) {
+      const tweetId = getTweetId(n.attrs.src);
+      if (tweetId) {
         changed = true;
-        return { type: "video", attrs: { src: videoUrl } };
+        return [{ type: "tweet", attrs: { tweetId, url: n.attrs.src.trim() } }];
       }
-      return node;
+      if (n.type === "image") {
+        const videoUrl = getVideoUrl(n.attrs.src);
+        if (videoUrl) {
+          changed = true;
+          return [{ type: "video", attrs: { src: videoUrl } }];
+        }
+      }
+      return [node];
     }
-    const sole = n.content?.length === 1 ? n.content[0] : undefined;
-    if (n.type === "paragraph" && sole?.type === "text" && sole.text) {
-      const imageUrl =
-        getImageUrl(sole.text) ?? (isImageDataUrl(sole.text.trim()) ? sole.text.trim() : null);
-      if (imageUrl) {
-        changed = true;
-        return { type: "image", attrs: { src: imageUrl } };
+    if (n.type === "paragraph" && Array.isArray(n.content)) {
+      const segments: TiptapNode[][] = [[]];
+      for (const child of n.content) {
+        if (child.type === "hardBreak") {
+          segments.push([]);
+        } else {
+          segments[segments.length - 1].push(child);
+        }
       }
-      const videoUrl = getVideoUrl(sole.text);
-      if (videoUrl) {
-        changed = true;
-        return { type: "video", attrs: { src: videoUrl } };
-      }
+      const classified = segments.map((seg) => classifyMediaLine(seg));
+      if (!classified.some(Boolean)) return [node];
+
+      changed = true;
+      const out: unknown[] = [];
+      let proseSegments: TiptapNode[][] = [];
+
+      const flushProse = () => {
+        if (proseSegments.length === 0) return;
+        const joined: TiptapNode[] = [];
+        proseSegments.forEach((seg, idx) => {
+          if (idx > 0) joined.push({ type: "hardBreak" });
+          joined.push(...seg);
+        });
+        out.push({ ...n, content: joined });
+        proseSegments = [];
+      };
+
+      segments.forEach((seg, idx) => {
+        const mediaNode = classified[idx];
+        if (mediaNode) {
+          flushProse();
+          out.push(mediaNode);
+        } else if (seg.length > 0) {
+          proseSegments.push(seg);
+        }
+      });
+      flushProse();
+      return out;
     }
-    return node;
+    return [node];
   });
   return changed ? { ...doc, content: next } : doc;
 }
@@ -127,6 +305,15 @@ const EditorFrame = styled.div<{ $dragging?: boolean }>`
 
       &.ProseMirror-selectednode {
         outline: 2px solid ${({ theme }: any) => theme.newsBlue};
+      }
+    }
+
+    [data-tweet-node] {
+      margin: 0.6em 0;
+
+      &.ProseMirror-selectednode {
+        outline: 2px solid ${({ theme }: any) => theme.newsBlue};
+        border-radius: 12px;
       }
     }
   }
@@ -177,6 +364,10 @@ const ViewBody = styled.div`
       border-radius: 8px;
       margin: 0.4em 0;
     }
+
+    [data-tweet-node] {
+      margin: 0.6em 0;
+    }
   }
 `;
 
@@ -185,6 +376,7 @@ const extensions = [
   Link.configure({ openOnClick: false }),
   Image.configure({ allowBase64: true }),
   Video,
+  Tweet,
 ];
 
 function getClipboardImageFile(clipboardData: DataTransfer | null | undefined): File | null {
@@ -307,6 +499,20 @@ export function RichTextEditor({
           view.dispatch(view.state.tr.replaceSelectionWith(node));
           return true;
         }
+        const tweetId = getTweetId(text);
+        if (tweetId) {
+          if (!view.state.selection.empty) {
+            const selectedText = view.state.doc
+              .textBetween(view.state.selection.from, view.state.selection.to, " ")
+              .trim();
+            if (selectedText.length > 0 && !isBareUrl(selectedText) && !getTweetId(selectedText)) {
+              return false;
+            }
+          }
+          const node = view.state.schema.nodes.tweet.create({ tweetId, url: text });
+          view.dispatch(view.state.tr.replaceSelectionWith(node));
+          return true;
+        }
         return false;
       },
     },
@@ -326,15 +532,33 @@ export function RichTextEditor({
     if (url === null) return;
     if (url === "") {
       editor.chain().focus().unsetLink().run();
-    } else {
-      editor.chain().focus().setLink({ href: url }).run();
+      return;
     }
+    const tweetId = getTweetId(url);
+    if (tweetId && editor.state.selection.empty && !editor.isActive("link")) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "tweet", attrs: { tweetId, url: url.trim() } })
+        .run();
+      return;
+    }
+    editor.chain().focus().setLink({ href: url }).run();
   };
 
   const setImage = () => {
     if (!editor) return;
     const url = window.prompt("Image URL", "https://");
     if (url === null || url.trim() === "") return;
+    const tweetId = getTweetId(url);
+    if (tweetId) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "tweet", attrs: { tweetId, url: url.trim() } })
+        .run();
+      return;
+    }
     const videoUrl = getVideoUrl(url);
     if (videoUrl) {
       editor
@@ -355,10 +579,36 @@ export function RichTextEditor({
     if (!editor) return;
     const url = window.prompt("Video URL", "https://");
     if (url === null || url.trim() === "") return;
+    const tweetId = getTweetId(url);
+    if (tweetId) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "tweet", attrs: { tweetId, url: url.trim() } })
+        .run();
+      return;
+    }
     editor
       .chain()
       .focus()
       .insertContent({ type: "video", attrs: { src: getVideoUrl(url) ?? url.trim() } })
+      .run();
+  };
+
+  const setTweet = () => {
+    if (!editor) return;
+    const url = window.prompt("Tweet URL", "https://");
+    if (url === null || url.trim() === "") return;
+    const tweetId = getTweetId(url);
+    if (!tweetId) {
+      setUploadError("Please enter a valid X/Twitter post URL.");
+      return;
+    }
+    setUploadError(null);
+    editor
+      .chain()
+      .focus()
+      .insertContent({ type: "tweet", attrs: { tweetId, url: url.trim() } })
       .run();
   };
 
@@ -448,6 +698,9 @@ export function RichTextEditor({
           </ToolButton>
           <ToolButton type="button" onClick={setVideo}>
             Video
+          </ToolButton>
+          <ToolButton type="button" onClick={setTweet}>
+            Tweet
           </ToolButton>
         </Toolbar>
       )}

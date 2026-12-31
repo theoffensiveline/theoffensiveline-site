@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
-import { useTheme } from "../../ThemeContext";
+import { useOptionalTheme } from "../../ThemeContext";
 
 const EmbedWrapper = styled.div`
   margin-top: 4px;
@@ -71,7 +71,7 @@ interface TweetEmbedProps {
 
 export function TweetEmbed({ tweetId, url }: TweetEmbedProps): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { theme } = useTheme();
+  const theme = useOptionalTheme()?.theme ?? "light";
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ export function TweetEmbed({ tweetId, url }: TweetEmbedProps): React.ReactElemen
   }, [tweetId, theme]);
 
   return (
-    <EmbedWrapper>
+    <EmbedWrapper data-tweet-id={tweetId} data-testid={`tweet-embed-${tweetId}`}>
       <div ref={containerRef} />
       {failed && (
         <a href={url} target="_blank" rel="noreferrer">
